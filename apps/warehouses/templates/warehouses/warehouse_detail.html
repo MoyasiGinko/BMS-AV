@@ -580,7 +580,7 @@
       <!-- 1. HIERARCHY TREE VIEW (DEFAULT) -->
       <div x-show="binViewMode === 'tree'" class="space-y-4">
         {% for node in storage_hierarchy %}
-          <div class="rounded-2xl p-4.5 bg-white dark:bg-slate-800/90 shadow-sm border-0 space-y-3">
+          <div class="wh-storage-partition-card rounded-2xl p-4.5 space-y-3 border-0">
             <!-- Root Storage Node Header -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100 dark:border-slate-700/60">
               <div class="flex items-center gap-2.5 flex-wrap">
@@ -645,7 +645,7 @@
             {% if node.children %}
               <div class="space-y-2 pt-1 border-l-2 border-indigo-200 dark:border-indigo-900/60 ml-4 pl-4 sm:ml-5 sm:pl-5">
                 {% for b in node.children %}
-                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-900/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors border-0">
+                  <div class="wh-bin-row flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl transition-colors border-0">
                     <div class="flex items-center gap-2.5">
                       <span class="text-slate-400 dark:text-slate-500 font-mono text-xs select-none">└──</span>
                       <span class="w-6 h-6 rounded-lg bg-white dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shadow-2xs shrink-0">

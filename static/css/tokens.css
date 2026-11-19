@@ -197,14 +197,28 @@ aside.bos-sidebar nav a[class*="border-l-[3px]"] {
   border-bottom-color: #223152 !important;
 }
 
-[data-theme="dark"] .card,
-[data-theme="dark"] [class*="card"],
-[data-theme="dark"] .neu-card,
+[data-theme="dark"] .card:not(.wh-vibrant-card):not([class*="wh-tint-"]),
+[data-theme="dark"] [class*="card"]:not(.wh-vibrant-card):not([class*="wh-tint-"]):not(.wh-storage-bento-card),
+[data-theme="dark"] .neu-card:not(.wh-vibrant-card):not([class*="wh-tint-"]),
 [data-theme="dark"] #dashboard-widgets-container > div > div {
   background-color: #111a2e !important;
   border-color: #223152 !important;
   color: #e6edf7 !important;
 }
+
+/* Dark mode translucent badge adaptation */
+[data-theme="dark"] .bg-cyan-50 { background-color: rgba(6, 182, 212, 0.18) !important; color: #67E8F9 !important; border-color: rgba(6, 182, 212, 0.4) !important; }
+[data-theme="dark"] .bg-blue-50 { background-color: rgba(37, 99, 235, 0.18) !important; color: #93C5FD !important; border-color: rgba(37, 99, 235, 0.4) !important; }
+[data-theme="dark"] .bg-indigo-50 { background-color: rgba(99, 102, 241, 0.18) !important; color: #A5B4FC !important; border-color: rgba(99, 102, 241, 0.4) !important; }
+[data-theme="dark"] .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.18) !important; color: #6EE7B7 !important; border-color: rgba(16, 185, 129, 0.4) !important; }
+[data-theme="dark"] .bg-violet-50, [data-theme="dark"] .bg-purple-50 { background-color: rgba(139, 92, 246, 0.18) !important; color: #C4B5FD !important; border-color: rgba(139, 92, 246, 0.4) !important; }
+[data-theme="dark"] .bg-amber-50 { background-color: rgba(245, 158, 11, 0.18) !important; color: #FCD34D !important; border-color: rgba(245, 158, 11, 0.4) !important; }
+[data-theme="dark"] .bg-sky-50 { background-color: rgba(14, 165, 233, 0.18) !important; color: #7DD3FC !important; border-color: rgba(14, 165, 233, 0.4) !important; }
+[data-theme="dark"] .bg-teal-50 { background-color: rgba(20, 184, 166, 0.18) !important; color: #5EEAD4 !important; border-color: rgba(20, 184, 166, 0.4) !important; }
+[data-theme="dark"] .bg-indigo-100 { background-color: rgba(99, 102, 241, 0.25) !important; color: #C7D2FE !important; }
+[data-theme="dark"] .bg-cyan-100 { background-color: rgba(6, 182, 212, 0.25) !important; color: #A5F3FC !important; }
+[data-theme="dark"] .bg-slate-100 { background-color: #1E293B !important; color: #E2E8F0 !important; border-color: #334155 !important; }
+[data-theme="dark"] .bg-slate-50 { background-color: #162238 !important; color: #CBD5E1 !important; border-color: #1E2D4A !important; }
 
 [data-theme="dark"] input[type="text"],
 [data-theme="dark"] input[type="search"],

@@ -1806,29 +1806,85 @@ html[data-theme="spatial"],
   opacity: 1 !important;
 }
 
-/* Warehouse & Inventory Header Tabs Inset Capsule Toolbar */
+/* Warehouse & Inventory Header Tabs Capsule Toolbar across all themes */
+.wh-header-tabs-capsule,
+.inv-header-tabs-capsule {
+  border-radius: 1.25rem !important;
+  padding: 0.35rem 0.6rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+[data-theme="fast"] .wh-header-tabs-capsule,
+.wh-header-tabs-capsule {
+  background-color: #F1F5F9 !important;
+  border: 1px solid #E2E8F0 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+
+[data-theme="dark"] .wh-header-tabs-capsule {
+  background-color: #0F172A !important;
+  border: 1px solid #1E2D4A !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3) !important;
+}
+
+[data-theme="spatial"] .wh-header-tabs-capsule {
+  background-color: rgba(255, 255, 255, 0.65) !important;
+  backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04) !important;
+}
+
 [data-theme="neumorphic"] .wh-header-tabs-capsule,
 [data-theme="neumorphic"] .inv-header-tabs-capsule {
   background-color: var(--neu-surface) !important;
   box-shadow: inset 3px 3px 6px var(--neu-shadow-dark), inset -2px -2px 5px var(--neu-shadow-light) !important;
   border: none !important;
-  border-radius: 1.25rem !important;
   padding: 0.5rem 0.75rem !important;
 }
 
-[data-theme="neumorphic"] .wh-header-tabs-capsule nav[aria-label*="Tabs"],
-[data-theme="neumorphic"] .wh-header-tabs-capsule nav[aria-label*="tabs"],
-[data-theme="neumorphic"] .inv-header-tabs-capsule nav[aria-label*="Tabs"],
-[data-theme="neumorphic"] .inv-header-tabs-capsule nav[aria-label*="tabs"] {
+.wh-header-tabs-capsule nav[aria-label*="Tabs"],
+.wh-header-tabs-capsule nav[aria-label*="tabs"],
+.inv-header-tabs-capsule nav[aria-label*="Tabs"],
+.inv-header-tabs-capsule nav[aria-label*="tabs"] {
   display: flex !important;
   align-items: center !important;
-  gap: 10px !important;
+  gap: 6px !important;
   flex-wrap: nowrap !important;
   overflow-x: auto !important;
   background: transparent !important;
   box-shadow: none !important;
   border: none !important;
   padding: 2px 2px !important;
+}
+
+/* Active tab button */
+[data-theme="fast"] .wh-header-tabs-capsule .wh-tab-active,
+.wh-header-tabs-capsule .wh-tab-active {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1), 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+  border: 1px solid #E2E8F0 !important;
+  font-weight: 700 !important;
+  border-radius: 0.75rem !important;
+}
+
+[data-theme="dark"] .wh-header-tabs-capsule .wh-tab-active {
+  background-color: #1E293B !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4) !important;
+  border: 1px solid #334155 !important;
+  font-weight: 700 !important;
+  border-radius: 0.75rem !important;
+}
+
+[data-theme="spatial"] .wh-header-tabs-capsule .wh-tab-active {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  color: #0F172A !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  font-weight: 700 !important;
+  border-radius: 0.75rem !important;
 }
 
 [data-theme="neumorphic"] .wh-header-tabs-capsule .wh-tab-active {
@@ -1841,7 +1897,8 @@ html[data-theme="spatial"],
   border-radius: 0.75rem !important;
 }
 
-[data-theme="neumorphic"] .wh-header-tabs-capsule button:not(.wh-tab-active) {
+/* Inactive tab buttons */
+.wh-header-tabs-capsule button:not(.wh-tab-active) {
   background: transparent !important;
   box-shadow: none !important;
   border: none !important;
@@ -1850,10 +1907,18 @@ html[data-theme="spatial"],
   font-weight: 500 !important;
 }
 
-[data-theme="neumorphic"] .wh-header-tabs-capsule button:not(.wh-tab-active):hover {
+[data-theme="dark"] .wh-header-tabs-capsule button:not(.wh-tab-active) {
+  color: #94A3B8 !important;
+}
+
+.wh-header-tabs-capsule button:not(.wh-tab-active):hover {
   color: #0F172A !important;
-  background-color: rgba(255, 255, 255, 0.5) !important;
-  border: none !important;
+  background-color: rgba(255, 255, 255, 0.6) !important;
+}
+
+[data-theme="dark"] .wh-header-tabs-capsule button:not(.wh-tab-active):hover {
+  color: #FFFFFF !important;
+  background-color: #1E293B !important;
 }
 
 /* Symmetrical Standardized Button Sizing across Warehouse Detail */
@@ -1974,16 +2039,75 @@ html[data-theme="spatial"],
   filter: brightness(0.96) !important;
 }
 
-/* Vibrant Bento & Component Blocks with Cool Accents on Neumorphic Surfaces */
-[data-theme="neumorphic"] .wh-vibrant-card,
-[data-theme="neumorphic"] [class*="wh-tint-"] {
+/* Vibrant Bento & Component Blocks with Cool Accents across all themes */
+.wh-vibrant-card,
+[class*="wh-tint-"] {
   border-radius: 1.25rem !important;
-  border: none !important;
-  border-width: 0 !important;
   outline: none !important;
 }
 
-/* Neutral Slate Cards (Base Surface plate on the page background - ZERO white shadows) */
+/* Base Universal Solid Cool Vibrant Accent Gradients */
+.wh-tint-indigo {
+  background: linear-gradient(135deg, #4338CA 0%, #4F46E5 100%) !important;
+  color: #FFFFFF !important;
+}
+
+.wh-tint-cyan {
+  background: linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%) !important;
+  color: #FFFFFF !important;
+}
+
+.wh-tint-purple {
+  background: linear-gradient(135deg, #6D28D9 0%, #7C3AED 100%) !important;
+  color: #FFFFFF !important;
+}
+
+.wh-tint-emerald {
+  background: linear-gradient(135deg, #0F766E 0%, #0D9488 100%) !important;
+  color: #FFFFFF !important;
+}
+
+.wh-tint-amber {
+  background: linear-gradient(135deg, #D97706 0%, #F59E0B 100%) !important;
+  color: #FFFFFF !important;
+}
+
+.wh-tint-teal {
+  background: linear-gradient(135deg, #0D9488 0%, #14B8A6 100%) !important;
+  color: #FFFFFF !important;
+}
+
+.wh-tint-blue {
+  background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%) !important;
+  color: #FFFFFF !important;
+}
+
+/* Neutral Slate Cards across all themes */
+.wh-tint-slate,
+[data-theme="fast"] .wh-tint-slate {
+  background-color: #FFFFFF !important;
+  background-image: none !important;
+  color: #0F172A !important;
+  border: 1px solid #E2E8F0 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+}
+
+[data-theme="dark"] .wh-tint-slate {
+  background-color: #111a2e !important;
+  background-image: none !important;
+  color: #E6EDF7 !important;
+  border: 1px solid #223152 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+}
+
+[data-theme="spatial"] .wh-tint-slate {
+  background-color: rgba(255, 255, 255, 0.85) !important;
+  backdrop-filter: blur(16px) !important;
+  color: #0F172A !important;
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05) !important;
+}
+
 [data-theme="neumorphic"] .wh-tint-slate {
   background-color: var(--neu-surface) !important;
   background-image: none !important;
@@ -1993,7 +2117,28 @@ html[data-theme="spatial"],
   box-shadow: 0 10px 25px -4px rgba(15, 23, 42, 0.1), 0 4px 10px -2px rgba(15, 23, 42, 0.05) !important;
 }
 
-/* Tactile 3D Neumorphic Vibrant Cards: Clean Rich Ambient Drop Shadows (ZERO white shadows) */
+/* Theme-specific shadows & borders on Vibrant Cards */
+[data-theme="fast"] .wh-vibrant-card:not(.wh-tint-slate),
+[data-theme="fast"] [class*="wh-tint-"]:not(.wh-tint-slate),
+.wh-vibrant-card:not(.wh-tint-slate),
+[class*="wh-tint-"]:not(.wh-tint-slate) {
+  border: none !important;
+  box-shadow: 0 8px 20px -3px rgba(15, 23, 42, 0.16), 0 3px 6px -2px rgba(15, 23, 42, 0.08) !important;
+}
+
+[data-theme="dark"] .wh-vibrant-card:not(.wh-tint-slate),
+[data-theme="dark"] [class*="wh-tint-"]:not(.wh-tint-slate) {
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.55), 0 4px 12px -2px rgba(0, 0, 0, 0.35) !important;
+}
+
+[data-theme="spatial"] .wh-vibrant-card:not(.wh-tint-slate),
+[data-theme="spatial"] [class*="wh-tint-"]:not(.wh-tint-slate) {
+  backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  box-shadow: 0 10px 30px -4px rgba(15, 23, 42, 0.16) !important;
+}
+
 [data-theme="neumorphic"] .wh-vibrant-card:not(.wh-tint-slate),
 [data-theme="neumorphic"] [class*="wh-tint-"]:not(.wh-tint-slate) {
   border: none !important;
@@ -2003,57 +2148,93 @@ html[data-theme="spatial"],
   transform: none !important;
 }
 
-/* Solid Cool Vibrant Accents with Rich Ambient Drop Shadows (ZERO white shadows) */
-[data-theme="neumorphic"] .wh-tint-indigo {
-  background: linear-gradient(135deg, #4338CA 0%, #4F46E5 100%) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 12px 28px -4px rgba(49, 46, 129, 0.38), 0 4px 10px -2px rgba(15, 23, 42, 0.12) !important;
-}
-
-[data-theme="neumorphic"] .wh-tint-cyan {
-  background: linear-gradient(135deg, #0284C7 0%, #0EA5E9 100%) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 12px 28px -4px rgba(12, 74, 110, 0.38), 0 4px 10px -2px rgba(15, 23, 42, 0.12) !important;
-}
-
-[data-theme="neumorphic"] .wh-tint-purple {
-  background: linear-gradient(135deg, #6D28D9 0%, #7C3AED 100%) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 12px 28px -4px rgba(76, 29, 149, 0.38), 0 4px 10px -2px rgba(15, 23, 42, 0.12) !important;
-}
-
-[data-theme="neumorphic"] .wh-tint-emerald {
-  background: linear-gradient(135deg, #0F766E 0%, #0D9488 100%) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 12px 28px -4px rgba(6, 78, 59, 0.38), 0 4px 10px -2px rgba(15, 23, 42, 0.12) !important;
-}
-
-[data-theme="neumorphic"] .wh-tint-amber {
-  background: linear-gradient(135deg, #D97706 0%, #F59E0B 100%) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 12px 28px -4px rgba(146, 64, 14, 0.38), 0 4px 10px -2px rgba(15, 23, 42, 0.12) !important;
-}
-
-[data-theme="neumorphic"] .wh-tint-teal {
-  background: linear-gradient(135deg, #0D9488 0%, #14B8A6 100%) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 12px 28px -4px rgba(19, 78, 74, 0.38), 0 4px 10px -2px rgba(15, 23, 42, 0.12) !important;
-}
-
-[data-theme="neumorphic"] .wh-tint-blue {
-  background: linear-gradient(135deg, #1D4ED8 0%, #2563EB 100%) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 12px 28px -4px rgba(30, 58, 138, 0.38), 0 4px 10px -2px rgba(15, 23, 42, 0.12) !important;
-}
-
 /* Specifically Bento Cards Nested Inside Storage Types or Any Vibrant Container */
-[data-theme="neumorphic"] .wh-vibrant-card .wh-vibrant-card,
-[data-theme="neumorphic"] .wh-vibrant-card [class*="wh-tint-"],
-[data-theme="neumorphic"] [class*="wh-tint-"] .wh-vibrant-card,
-[data-theme="neumorphic"] [class*="wh-tint-"] [class*="wh-tint-"],
+.wh-vibrant-card .wh-vibrant-card,
+.wh-vibrant-card [class*="wh-tint-"],
+[class*="wh-tint-"] .wh-vibrant-card,
+[class*="wh-tint-"] [class*="wh-tint-"],
+.wh-storage-bento-card,
 [data-theme="neumorphic"] .wh-storage-bento-card {
   box-shadow: 0 6px 16px -2px rgba(0, 0, 0, 0.28) !important;
   border: none !important;
+}
+
+/* Storage Partition Hierarchy Cards across all 4 themes */
+.wh-storage-partition-card,
+[data-theme="fast"] .wh-storage-partition-card {
+  background-color: #FFFFFF !important;
+  border: 1px solid #E2E8F0 !important;
+  color: #0F172A !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06) !important;
+}
+
+[data-theme="dark"] .wh-storage-partition-card {
+  background-color: #111a2e !important;
+  border: 1px solid #223152 !important;
+  color: #E6EDF7 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+}
+
+[data-theme="spatial"] .wh-storage-partition-card {
+  background-color: rgba(255, 255, 255, 0.85) !important;
+  backdrop-filter: blur(16px) !important;
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  color: #0F172A !important;
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.05) !important;
+}
+
+[data-theme="neumorphic"] .wh-storage-partition-card {
+  background-color: var(--neu-surface) !important;
+  border: none !important;
+  border-width: 0 !important;
+  color: var(--neu-text) !important;
+  box-shadow: 0 10px 25px -4px rgba(15, 23, 42, 0.1), 0 4px 10px -2px rgba(15, 23, 42, 0.05) !important;
+}
+
+/* Child Bin Rows inside Partition Cards */
+.wh-bin-row,
+[data-theme="fast"] .wh-bin-row {
+  background-color: #F8FAFC !important;
+  border: 1px solid #F1F5F9 !important;
+  color: #0F172A !important;
+}
+
+[data-theme="fast"] .wh-bin-row:hover,
+.wh-bin-row:hover {
+  background-color: #F0FDFA !important;
+}
+
+[data-theme="dark"] .wh-bin-row {
+  background-color: #162238 !important;
+  border: 1px solid #1E2D4A !important;
+  color: #E6EDF7 !important;
+}
+
+[data-theme="dark"] .wh-bin-row:hover {
+  background-color: #1e2f4d !important;
+}
+
+[data-theme="spatial"] .wh-bin-row {
+  background-color: rgba(248, 250, 252, 0.8) !important;
+  backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(226, 232, 240, 0.6) !important;
+  color: #0F172A !important;
+}
+
+[data-theme="spatial"] .wh-bin-row:hover {
+  background-color: rgba(240, 253, 250, 0.9) !important;
+}
+
+[data-theme="neumorphic"] .wh-bin-row {
+  background-color: #EEF2F6 !important;
+  border: none !important;
+  border-width: 0 !important;
+  color: var(--neu-text) !important;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.04) !important;
+}
+
+[data-theme="neumorphic"] .wh-bin-row:hover {
+  background-color: #E2E8F0 !important;
 }
 
 /* Cards & Component Blocks: Perfectly Solid & Grounded (No hover translate X/Y, no scaling/resizing) */
@@ -2112,9 +2293,9 @@ html[data-theme="spatial"],
 }
 
 /* High-Contrast Action Buttons: Explicit Visibility & Zero Graying */
-[data-theme="neumorphic"] .wh-vibrant-card button[class*="bg-rose-"],
-[data-theme="neumorphic"] [class*="wh-tint-"] button[class*="bg-rose-"],
-[data-theme="neumorphic"] button[class*="bg-rose-"] {
+.wh-vibrant-card button[class*="bg-rose-"],
+[class*="wh-tint-"] button[class*="bg-rose-"],
+button[class*="bg-rose-"] {
   background-color: #E11D48 !important;
   color: #FFFFFF !important;
   font-weight: 700 !important;
@@ -2122,16 +2303,16 @@ html[data-theme="spatial"],
   box-shadow: 0 2px 5px rgba(225, 29, 72, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
 }
 
-[data-theme="neumorphic"] .wh-vibrant-card button[class*="bg-rose-"]:hover,
-[data-theme="neumorphic"] [class*="wh-tint-"] button[class*="bg-rose-"]:hover,
-[data-theme="neumorphic"] button[class*="bg-rose-"]:hover {
+.wh-vibrant-card button[class*="bg-rose-"]:hover,
+[class*="wh-tint-"] button[class*="bg-rose-"]:hover,
+button[class*="bg-rose-"]:hover {
   background-color: #BE123C !important;
   color: #FFFFFF !important;
   box-shadow: 0 4px 8px rgba(225, 29, 72, 0.5) !important;
 }
 
-[data-theme="neumorphic"] .wh-tint-blue button.wh-btn-row,
-[data-theme="neumorphic"] .wh-tint-cyan button.wh-btn-row {
+.wh-tint-blue button.wh-btn-row,
+.wh-tint-cyan button.wh-btn-row {
   background-color: #FFFFFF !important;
   color: #0F172A !important;
   font-weight: 700 !important;
@@ -2139,79 +2320,72 @@ html[data-theme="spatial"],
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
 }
 
-[data-theme="neumorphic"] .wh-tint-blue button.wh-btn-row:hover,
-[data-theme="neumorphic"] .wh-tint-cyan button.wh-btn-row:hover {
+.wh-tint-blue button.wh-btn-row:hover,
+.wh-tint-cyan button.wh-btn-row:hover {
   background-color: #F8FAFC !important;
   color: #0F172A !important;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35) !important;
 }
 
-[data-theme="neumorphic"] .wh-tint-slate {
-  background-color: var(--neu-surface) !important;
-  background-image: none !important;
-  color: var(--neu-text) !important;
-}
-
-/* Pure high-contrast white text, icons, and translucent badges on vibrant colored cards */
-[data-theme="neumorphic"] .wh-tint-indigo,
-[data-theme="neumorphic"] .wh-tint-cyan,
-[data-theme="neumorphic"] .wh-tint-purple,
-[data-theme="neumorphic"] .wh-tint-emerald,
-[data-theme="neumorphic"] .wh-tint-amber,
-[data-theme="neumorphic"] .wh-tint-teal,
-[data-theme="neumorphic"] .wh-tint-blue {
+/* Pure high-contrast white text, icons, and translucent badges on vibrant colored cards across all themes */
+.wh-tint-indigo,
+.wh-tint-cyan,
+.wh-tint-purple,
+.wh-tint-emerald,
+.wh-tint-amber,
+.wh-tint-teal,
+.wh-tint-blue,
+[class*="wh-tint-"]:not(.wh-tint-slate) {
   color: #FFFFFF !important;
 }
 
-[data-theme="neumorphic"] .wh-tint-indigo h1, [data-theme="neumorphic"] .wh-tint-indigo h2, [data-theme="neumorphic"] .wh-tint-indigo h3, [data-theme="neumorphic"] .wh-tint-indigo h4,
-[data-theme="neumorphic"] .wh-tint-cyan h1, [data-theme="neumorphic"] .wh-tint-cyan h2, [data-theme="neumorphic"] .wh-tint-cyan h3, [data-theme="neumorphic"] .wh-tint-cyan h4,
-[data-theme="neumorphic"] .wh-tint-purple h1, [data-theme="neumorphic"] .wh-tint-purple h2, [data-theme="neumorphic"] .wh-tint-purple h3, [data-theme="neumorphic"] .wh-tint-purple h4,
-[data-theme="neumorphic"] .wh-tint-emerald h1, [data-theme="neumorphic"] .wh-tint-emerald h2, [data-theme="neumorphic"] .wh-tint-emerald h3, [data-theme="neumorphic"] .wh-tint-emerald h4,
-[data-theme="neumorphic"] .wh-tint-amber h1, [data-theme="neumorphic"] .wh-tint-amber h2, [data-theme="neumorphic"] .wh-tint-amber h3, [data-theme="neumorphic"] .wh-tint-amber h4,
-[data-theme="neumorphic"] .wh-tint-teal h1, [data-theme="neumorphic"] .wh-tint-teal h2, [data-theme="neumorphic"] .wh-tint-teal h3, [data-theme="neumorphic"] .wh-tint-teal h4,
-[data-theme="neumorphic"] .wh-tint-blue h1, [data-theme="neumorphic"] .wh-tint-blue h2, [data-theme="neumorphic"] .wh-tint-blue h3, [data-theme="neumorphic"] .wh-tint-blue h4 {
+.wh-tint-indigo h1, .wh-tint-indigo h2, .wh-tint-indigo h3, .wh-tint-indigo h4,
+.wh-tint-cyan h1, .wh-tint-cyan h2, .wh-tint-cyan h3, .wh-tint-cyan h4,
+.wh-tint-purple h1, .wh-tint-purple h2, .wh-tint-purple h3, .wh-tint-purple h4,
+.wh-tint-emerald h1, .wh-tint-emerald h2, .wh-tint-emerald h3, .wh-tint-emerald h4,
+.wh-tint-amber h1, .wh-tint-amber h2, .wh-tint-amber h3, .wh-tint-amber h4,
+.wh-tint-teal h1, .wh-tint-teal h2, .wh-tint-teal h3, .wh-tint-teal h4,
+.wh-tint-blue h1, .wh-tint-blue h2, .wh-tint-blue h3, .wh-tint-blue h4 {
   color: #FFFFFF !important;
 }
 
-[data-theme="neumorphic"] .wh-tint-indigo p, [data-theme="neumorphic"] .wh-tint-cyan p,
-[data-theme="neumorphic"] .wh-tint-purple p, [data-theme="neumorphic"] .wh-tint-emerald p,
-[data-theme="neumorphic"] .wh-tint-amber p, [data-theme="neumorphic"] .wh-tint-teal p,
-[data-theme="neumorphic"] .wh-tint-blue p {
+.wh-tint-indigo p, .wh-tint-cyan p,
+.wh-tint-purple p, .wh-tint-emerald p,
+.wh-tint-amber p, .wh-tint-teal p,
+.wh-tint-blue p {
   color: rgba(255, 255, 255, 0.88) !important;
 }
 
 /* Direct headings, paragraphs, and labels on vibrant colored cards */
-[data-theme="neumorphic"] .wh-tint-indigo > div > span,
-[data-theme="neumorphic"] .wh-tint-cyan > div > span,
-[data-theme="neumorphic"] .wh-tint-purple > div > span,
-[data-theme="neumorphic"] .wh-tint-emerald > div > span,
-[data-theme="neumorphic"] .wh-tint-amber > div > span,
-[data-theme="neumorphic"] .wh-tint-teal > div > span,
-[data-theme="neumorphic"] .wh-tint-blue > div > span {
+.wh-tint-indigo > div > span,
+.wh-tint-cyan > div > span,
+.wh-tint-purple > div > span,
+.wh-tint-emerald > div > span,
+.wh-tint-amber > div > span,
+.wh-tint-teal > div > span,
+.wh-tint-blue > div > span {
   color: #FFFFFF !important;
 }
 
 /* Translucent badges and icon containers on vibrant cards: ZERO white shadow and ZERO border */
-[data-theme="neumorphic"] .wh-vibrant-card span:not(.pos-status-dot),
-[data-theme="neumorphic"] [class*="wh-tint-"] span:not(.pos-status-dot),
-[data-theme="neumorphic"] .wh-vibrant-card span[class*="rounded-md"]:not(.pos-status-dot),
-[data-theme="neumorphic"] .wh-vibrant-card span[class*="rounded-full"]:not(.pos-status-dot),
-[data-theme="neumorphic"] .wh-vibrant-card span[class*="rounded-lg"]:not(.pos-status-dot),
-[data-theme="neumorphic"] [class*="wh-tint-"] span[class*="rounded-md"]:not(.pos-status-dot),
-[data-theme="neumorphic"] [class*="wh-tint-"] span[class*="rounded-full"]:not(.pos-status-dot),
-[data-theme="neumorphic"] [class*="wh-tint-"] span[class*="rounded-lg"]:not(.pos-status-dot),
-[data-theme="neumorphic"] .wh-vibrant-card span[class*="bg-"]:not(.pos-status-dot),
-[data-theme="neumorphic"] [class*="wh-tint-"] span[class*="bg-"]:not(.pos-status-dot) {
+.wh-vibrant-card span:not(.pos-status-dot),
+[class*="wh-tint-"]:not(.wh-tint-slate) span:not(.pos-status-dot),
+.wh-vibrant-card span[class*="rounded-md"]:not(.pos-status-dot),
+.wh-vibrant-card span[class*="rounded-full"]:not(.pos-status-dot),
+.wh-vibrant-card span[class*="rounded-lg"]:not(.pos-status-dot),
+[class*="wh-tint-"]:not(.wh-tint-slate) span[class*="rounded-md"]:not(.pos-status-dot),
+[class*="wh-tint-"]:not(.wh-tint-slate) span[class*="rounded-full"]:not(.pos-status-dot),
+[class*="wh-tint-"]:not(.wh-tint-slate) span[class*="rounded-lg"]:not(.pos-status-dot) {
   border: none !important;
   border-width: 0 !important;
   box-shadow: none !important;
 }
 
-/* Default Sales Source badge specifically: crisp high-contrast pill, ZERO white shadow */
-[data-theme="neumorphic"] .wh-vibrant-card span[class*="bg-amber-"],
-[data-theme="neumorphic"] [class*="wh-tint-"] span[class*="bg-amber-"],
-[data-theme="neumorphic"] span.wh-default-source-badge,
-[data-theme="neumorphic"] .wh-default-source-badge {
+/* Default Sales Source badge specifically: crisp high-contrast pill across all themes */
+.wh-vibrant-card span[class*="bg-amber-"],
+[class*="wh-tint-"] span[class*="bg-amber-"],
+span.wh-default-source-badge,
+.wh-default-source-badge {
   background-color: #FEF3C7 !important;
   color: #78350F !important;
   font-weight: 800 !important;
@@ -2220,61 +2394,131 @@ html[data-theme="spatial"],
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2) !important;
 }
 
-[data-theme="neumorphic"] .wh-vibrant-card span[class*="bg-amber-"] *,
-[data-theme="neumorphic"] [class*="wh-tint-"] span[class*="bg-amber-"] *,
-[data-theme="neumorphic"] .wh-default-source-badge * {
+.wh-vibrant-card span[class*="bg-amber-"] *,
+[class*="wh-tint-"] span[class*="bg-amber-"] *,
+.wh-default-source-badge * {
   color: #78350F !important;
 }
 
-/* Sub-cards and tables inside vibrant cards and slate cards: ZERO white shadow, ZERO outer halo, and ZERO borders */
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"],
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-slate-900"],
-[data-theme="neumorphic"] .wh-vibrant-card .rounded-xl,
-[data-theme="neumorphic"] .wh-vibrant-card .rounded-lg,
-[data-theme="neumorphic"] [class*="wh-tint-"] div[class*="bg-white"],
-[data-theme="neumorphic"] [class*="wh-tint-"] div[class*="bg-slate-900"],
-[data-theme="neumorphic"] [class*="wh-tint-"] .rounded-xl,
-[data-theme="neumorphic"] [class*="wh-tint-"] .rounded-lg,
-[data-theme="neumorphic"] .wh-vibrant-card [class*="shadow-"],
-[data-theme="neumorphic"] [class*="wh-tint-"] [class*="shadow-"],
-[data-theme="neumorphic"] .wh-vibrant-card table,
-[data-theme="neumorphic"] [class*="wh-tint-"] table {
+/* Sub-cards and tables inside vibrant cards and slate cards */
+.wh-vibrant-card div[class*="bg-white"],
+.wh-vibrant-card div[class*="bg-slate-900"],
+[class*="wh-tint-"] div[class*="bg-white"],
+[class*="wh-tint-"] div[class*="bg-slate-900"] {
   border: none !important;
   border-width: 0 !important;
-  box-shadow: none !important;
 }
 
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] span:not([class*="bg-"]),
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] div,
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] p,
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] td,
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] th,
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] h3 {
+.wh-vibrant-card div[class*="bg-white"] span:not([class*="bg-"]),
+.wh-vibrant-card div[class*="bg-white"] div,
+.wh-vibrant-card div[class*="bg-white"] p,
+.wh-vibrant-card div[class*="bg-white"] td,
+.wh-vibrant-card div[class*="bg-white"] th,
+.wh-vibrant-card div[class*="bg-white"] h3 {
   color: #0F172A !important;
 }
 
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] .text-muted,
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] [class*="text-slate-500"],
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] [class*="text-slate-400"],
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] .text-\[var\(--text-muted\)\] {
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-white"],
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-white"] {
+  background-color: #111a2e !important;
+  color: #E6EDF7 !important;
+  border: 1px solid #223152 !important;
+}
+
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-white"] span:not([class*="bg-"]),
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-white"] div,
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-white"] p,
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-white"] td,
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-white"] th,
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-white"] h3,
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-white"] span:not([class*="bg-"]),
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-white"] div,
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-white"] p,
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-white"] td,
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-white"] th,
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-white"] h3 {
+  color: #E6EDF7 !important;
+}
+
+.wh-vibrant-card div[class*="bg-white"] .text-muted,
+.wh-vibrant-card div[class*="bg-white"] [class*="text-slate-500"],
+.wh-vibrant-card div[class*="bg-white"] [class*="text-slate-400"],
+.wh-vibrant-card div[class*="bg-white"] .text-\[var\(--text-muted\)\] {
   color: #475569 !important;
 }
 
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-white"] a {
+.wh-vibrant-card div[class*="bg-white"] a {
   color: #4338CA !important;
 }
 
-/* Ensure pristine high-contrast light backgrounds for partition sub-cards */
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-cyan-50"],
-[data-theme="neumorphic"] [class*="wh-tint-"] div[class*="bg-cyan-50"] {
+/* Light-theme partition sub-cards inside vibrant cards (only when NOT dark mode) */
+:root:not([data-theme="dark"]) .wh-vibrant-card div[class*="bg-cyan-50"],
+:root:not([data-theme="dark"]) [class*="wh-tint-"] div[class*="bg-cyan-50"],
+[data-theme="fast"] .wh-vibrant-card div[class*="bg-cyan-50"],
+[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-cyan-50"] {
   background-color: #ECFEFF !important;
   color: #0F172A !important;
 }
 
-[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-indigo-50"],
-[data-theme="neumorphic"] [class*="wh-tint-"] div[class*="bg-indigo-50"] {
+:root:not([data-theme="dark"]) .wh-vibrant-card div[class*="bg-indigo-50"],
+:root:not([data-theme="dark"]) [class*="wh-tint-"] div[class*="bg-indigo-50"],
+[data-theme="fast"] .wh-vibrant-card div[class*="bg-indigo-50"],
+[data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-indigo-50"] {
   background-color: #EEF2FF !important;
   color: #0F172A !important;
+}
+
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-cyan-50"],
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-cyan-50"],
+[data-theme="dark"] div[class*="bg-cyan-50"] {
+  background-color: rgba(6, 182, 212, 0.16) !important;
+  color: #67E8F9 !important;
+  border: 1px solid rgba(6, 182, 212, 0.3) !important;
+}
+
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-cyan-50"] *,
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-cyan-50"] * {
+  color: #E6EDF7 !important;
+}
+
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-indigo-50"],
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-indigo-50"],
+[data-theme="dark"] div[class*="bg-indigo-50"] {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+  color: #A5B4FC !important;
+  border: 1px solid rgba(99, 102, 241, 0.3) !important;
+}
+
+[data-theme="dark"] .wh-vibrant-card div[class*="bg-slate-50"],
+[data-theme="dark"] [class*="wh-tint-"] div[class*="bg-slate-50"] {
+  background-color: #162238 !important;
+  color: #E6EDF7 !important;
+  border: 1px solid #1E2D4A !important;
+}
+
+/* Explicit Button Utilities across all themes */
+.bg-cyan-600,
+button.bg-cyan-600,
+a.bg-cyan-600,
+span.bg-cyan-600,
+.wh-btn-section.bg-cyan-600 {
+  background-color: #0891B2 !important;
+  color: #FFFFFF !important;
+}
+
+.bg-cyan-600:hover,
+button.bg-cyan-600:hover,
+a.bg-cyan-600:hover,
+.wh-btn-section.bg-cyan-600:hover {
+  background-color: #0E7490 !important;
+  color: #FFFFFF !important;
+}
+
+.bg-cyan-700,
+button.bg-cyan-700,
+a.bg-cyan-700 {
+  background-color: #0E7490 !important;
+  color: #FFFFFF !important;
 }
 
 [data-theme="neumorphic"] .wh-vibrant-card div[class*="bg-sky-50"],
