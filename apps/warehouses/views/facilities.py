@@ -691,6 +691,46 @@ def _handle_update_warehouse_post(request: HttpRequest, warehouse: Warehouse) ->
     return redirect("warehouses:detail", warehouse_id=warehouse.pk)
 
 
+def _build_storage_hierarchy(
+    locations: Any, warehouse_loc: Any, warehouse_name: str = ""
+) -> list[dict[str, Any]]:
+    """Build hierarchical tree nodes: Storage partitions (roots) -> sub-location bins."""
+    hierarchy = []
+    root_locations = [
+        loc for loc in locations
+        if loc.parent_id is None or (warehouse_loc and loc.parent_id == warehouse_loc.pk)
+    ]
+    children_map: dict[int, list[Any]] = {}
+    for loc in locations:
+        if loc.parent_id:
+            children_map.setdefault(loc.parent_id, []).append(loc)
+
+    prefix = f"{warehouse_name} - " if warehouse_name else ""
+    handled_ids = set()
+    for root in root_locations:
+        handled_ids.add(root.pk)
+        children = children_map.get(root.pk, [])
+        for child in children:
+            handled_ids.add(child.pk)
+        clean_name = root.name[len(prefix):] if prefix and root.name.startswith(prefix) else root.name
+        hierarchy.append({
+            "root": root,
+            "title": clean_name,
+            "children": children,
+            "count": len(children),
+        })
+
+    orphan_bins = [loc for loc in locations if loc.pk not in handled_ids]
+    if orphan_bins:
+        hierarchy.append({
+            "root": None,
+            "title": _("Direct Facility Bins"),
+            "children": orphan_bins,
+            "count": len(orphan_bins),
+        })
+    return hierarchy
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpResponse:
@@ -760,7 +800,11 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
     )
     locations = selectors.list_inventory_locations(
         organization=org, warehouse=warehouse, active_only=False
-    )
+    ).select_related("custom_storage_type")
+
+    # Build hierarchical tree nodes: Storage partitions (roots) -> sub-location bins
+    storage_hierarchy = _build_storage_hierarchy(locations, warehouse_loc, warehouse.name)
+
     inbound_routes = selectors.list_supply_routes(
         organization=org, destination_location=warehouse_loc
     )
@@ -811,6 +855,7 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
             "internal_loc": internal_loc,
             "storage_types": storage_types,
             "locations": locations,
+            "storage_hierarchy": storage_hierarchy,
             "inbound_routes": inbound_routes,
             "outbound_routes": outbound_routes,
             "outbound_permissions": outbound_permissions,

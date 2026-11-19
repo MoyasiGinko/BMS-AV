@@ -25,6 +25,7 @@
       return '{{ initial_tab|default:'overview' }}';
     })(),
     topoFilter: 'all',
+    binViewMode: 'tree',
     locModalOpen: false,
     stModalOpen: false,
     permModalOpen: false,
@@ -530,8 +531,8 @@
     </div>
 
     <!-- Internal Storage Locations & Bins (Solid Borderless Neumorphic Card) -->
-    <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4">
-      <div class="flex items-center justify-between pb-3">
+    <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4 border-0">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]/40">
         <div class="flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-cyan-600"></span>
           <h2 class="text-sm font-bold text-ink">{% trans "Storage Locations & Bins" %}</h2>
@@ -539,19 +540,174 @@
             {{ locations.count }} {% trans "mapped" %}
           </span>
         </div>
-        {% if can_manage %}
-          <button
-            type="button"
-            @click="openAddLocation()"
-            class="wh-btn-section bg-cyan-600 text-white hover:bg-cyan-700 transition cursor-pointer"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-            {% trans "Bin" %}
-          </button>
-        {% endif %}
+
+        <div class="flex items-center gap-2.5">
+          <!-- View mode toggle pills -->
+          <div class="inline-flex items-center p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-700/60 text-xs font-semibold">
+            <button
+              type="button"
+              @click="binViewMode = 'tree'"
+              :class="binViewMode === 'tree' ? 'bg-white dark:bg-slate-800 text-cyan-700 dark:text-cyan-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+              class="px-2.5 py-1 rounded-md transition cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+              {% trans "Hierarchy Tree" %}
+            </button>
+            <button
+              type="button"
+              @click="binViewMode = 'table'"
+              :class="binViewMode === 'table' ? 'bg-white dark:bg-slate-800 text-cyan-700 dark:text-cyan-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
+              class="px-2.5 py-1 rounded-md transition cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+              {% trans "Flat Table" %}
+            </button>
+          </div>
+
+          {% if can_manage %}
+            <button
+              type="button"
+              @click="openAddLocation()"
+              class="wh-btn-section bg-cyan-600 text-white hover:bg-cyan-700 transition cursor-pointer inline-flex items-center gap-1"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              {% trans "Bin" %}
+            </button>
+          {% endif %}
+        </div>
       </div>
 
-      <div class="rounded-xl overflow-hidden border-0 shadow-none">
+      <!-- 1. HIERARCHY TREE VIEW (DEFAULT) -->
+      <div x-show="binViewMode === 'tree'" class="space-y-4">
+        {% for node in storage_hierarchy %}
+          <div class="rounded-2xl p-4.5 bg-white dark:bg-slate-800/90 shadow-sm border-0 space-y-3">
+            <!-- Root Storage Node Header -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-100 dark:border-slate-700/60">
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 {% if node.root.storage_type == 'sellable' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300{% elif node.root.storage_type == 'internal_use' %}bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300{% else %}bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300{% endif %}">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                </span>
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-bold text-slate-900 dark:text-white">
+                      {% if node.title %}{{ node.title }}{% else %}{{ node.root.name }}{% endif %}
+                    </span>
+                    {% if node.root.code %}
+                      <span class="font-mono text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold">
+                        {{ node.root.code }}
+                      </span>
+                    {% endif %}
+                    {% if node.root %}
+                      {% if node.root.storage_type == 'sellable' %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 uppercase tracking-wider">
+                          {% trans "Sellable Channel" %}
+                        </span>
+                      {% elif node.root.storage_type == 'internal_use' %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300 uppercase tracking-wider">
+                          {% trans "Internal Use" %}
+                        </span>
+                      {% else %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300 uppercase tracking-wider">
+                          {{ node.root.storage_type }}
+                        </span>
+                      {% endif %}
+                    {% endif %}
+                  </div>
+                  <div class="text-[11px] text-slate-500 font-medium">
+                    {% if node.root.is_stock_holding %}
+                      {% trans "Direct storage partition with inventory bins" %}
+                    {% else %}
+                      {% trans "Virtual partition header" %}
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-200 font-mono">
+                  {{ node.children|length }} {% trans "bins" %}
+                </span>
+                {% if can_manage and node.root %}
+                  <button
+                    type="button"
+                    @click.stop="openAddLocation('{{ node.root.pk }}')"
+                    class="h-7 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs transition cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                    title="{% trans 'Add bin under this storage partition' %}"
+                  >
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                    {% trans "Add Bin" %}
+                  </button>
+                {% endif %}
+              </div>
+            </div>
+
+            <!-- Children Nested Bins -->
+            {% if node.children %}
+              <div class="space-y-2 pt-1 border-l-2 border-indigo-200 dark:border-indigo-900/60 ml-4 pl-4 sm:ml-5 sm:pl-5">
+                {% for b in node.children %}
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-900/50 hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-colors border-0">
+                    <div class="flex items-center gap-2.5">
+                      <span class="text-slate-400 dark:text-slate-500 font-mono text-xs select-none">└──</span>
+                      <span class="w-6 h-6 rounded-lg bg-white dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shadow-2xs shrink-0">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+                      </span>
+                      <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                          <span class="font-bold text-xs text-slate-900 dark:text-white">{{ b.name }}</span>
+                          <span class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold shadow-2xs">
+                            {{ b.code|default:"—" }}
+                          </span>
+                        </div>
+                        {% if b.notes %}
+                          <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium italic mt-0.5">{{ b.notes }}</p>
+                        {% endif %}
+                      </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 pl-6 sm:pl-0 shrink-0">
+                      {% if b.is_stock_holding %}
+                        <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full">
+                          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                          {% trans "Holding Stock" %}
+                        </span>
+                      {% endif %}
+                      {% if b.is_active %}
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+                          ● {% trans "Active" %}
+                        </span>
+                      {% else %}
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                          ○ {% trans "Inactive" %}
+                        </span>
+                      {% endif %}
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="border-l-2 border-dashed border-slate-200 dark:border-slate-700/60 ml-4 pl-4 sm:ml-5 sm:pl-5 py-2">
+                <span class="text-xs text-slate-400 italic">{% trans "No sub-locations or bins created under this storage partition yet." %}</span>
+                {% if can_manage and node.root %}
+                  <button
+                    type="button"
+                    @click.stop="openAddLocation('{{ node.root.pk }}')"
+                    class="ml-2 text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                  >
+                    + {% trans "Create bin here" %}
+                  </button>
+                {% endif %}
+              </div>
+            {% endif %}
+          </div>
+        {% empty %}
+          <div class="p-8 text-center text-xs text-[var(--text-muted)] bg-white dark:bg-slate-800 rounded-2xl">
+            {% trans "No storage partitions or bins mapped inside this warehouse yet." %}
+          </div>
+        {% endfor %}
+      </div>
+
+      <!-- 2. FLAT TABULAR VIEW (ALTERNATIVE) -->
+      <div x-show="binViewMode === 'table'" class="rounded-xl overflow-hidden border-0 shadow-none">
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
             <thead>
