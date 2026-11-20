@@ -183,15 +183,6 @@
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/></svg>
           {% trans "Transfer" %}
         </a>
-        <button
-          type="button"
-          @click="openAddLocation()"
-          class="wh-btn-header bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer neu-btn-indigo"
-          title="{% trans 'Add storage location or bin' %}"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-          {% trans "Bin" %}
-        </button>
       {% endif %}
       <a
         href="{% url 'inventory:stock_level_list' %}?warehouse={{ warehouse.pk }}"
