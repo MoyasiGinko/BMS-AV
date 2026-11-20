@@ -2148,13 +2148,11 @@ html[data-theme="spatial"],
   transform: none !important;
 }
 
-/* Specifically Bento Cards Nested Inside Storage Types or Any Vibrant Container */
+/* Specifically Cards Nested Inside Other Vibrant Containers */
 .wh-vibrant-card .wh-vibrant-card,
 .wh-vibrant-card [class*="wh-tint-"],
 [class*="wh-tint-"] .wh-vibrant-card,
-[class*="wh-tint-"] [class*="wh-tint-"],
-.wh-storage-bento-card,
-[data-theme="neumorphic"] .wh-storage-bento-card {
+[class*="wh-tint-"] [class*="wh-tint-"] {
   box-shadow: 0 6px 16px -2px rgba(0, 0, 0, 0.28) !important;
   border: none !important;
 }

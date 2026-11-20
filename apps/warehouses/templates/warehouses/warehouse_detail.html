@@ -383,12 +383,12 @@
 
   <!-- TAB 1: OVERVIEW & STOCK -->
   <div x-show="activeTab === 'overview'" {% if initial_tab and initial_tab != 'overview' %}style="display: none;"{% endif %} class="space-y-6">
-    <!-- Dynamic Storage Types & Sales Channels Section (Vibrant Indigo Container) -->
-    <div class="wh-vibrant-card wh-tint-indigo p-5 rounded-2xl space-y-4">
-      <div class="flex items-center justify-between pb-3">
+    <!-- Dynamic Storage Types & Sales Channels Section -->
+    <div class="space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div class="flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
-          <h2 class="text-sm font-bold text-white uppercase tracking-wider">
+          <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
             {% trans "Storage Types" %}
           </h2>
         </div>
@@ -397,7 +397,7 @@
             <button
               type="button"
               @click="openAddStorageType()"
-              class="wh-btn-section bg-white/20 text-white hover:bg-white/30 transition cursor-pointer"
+              class="wh-btn-section bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer inline-flex items-center gap-1 shadow-xs"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
               {% trans "Create" %}
@@ -484,7 +484,7 @@
             {% endif %}
           </div>
         {% empty %}
-          <div class="col-span-full py-6 text-center text-xs text-white/80">
+          <div class="col-span-full py-6 text-center text-xs text-slate-500 dark:text-slate-400">
             {% trans "No storage types configured for this warehouse yet." %}
           </div>
         {% endfor %}
