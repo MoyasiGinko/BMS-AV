@@ -2013,6 +2013,108 @@ html[data-theme="spatial"],
   background-color: rgba(255, 255, 255, 0.08) !important;
 }
 
+/* Warehouse Bin Status & Capability Badges across all themes */
+.wh-holding-stock-badge,
+[data-theme="fast"] .wh-holding-stock-badge,
+[data-theme="spatial"] .wh-holding-stock-badge {
+  background-color: #E0F2FE !important;
+  color: #0369A1 !important;
+  border: 1px solid #BAE6FD !important;
+  font-weight: 700 !important;
+  padding: 2.5px 8.5px !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+}
+
+[data-theme="neumorphic"] .wh-holding-stock-badge {
+  background-color: #E0F2FE !important;
+  color: #0369A1 !important;
+  border: none !important;
+  font-weight: 700 !important;
+  padding: 2.5px 8.5px !important;
+  border-radius: 9999px !important;
+  box-shadow: 0 1px 2px rgba(2, 132, 199, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+}
+
+[data-theme="dark"] .wh-holding-stock-badge {
+  background-color: rgba(6, 182, 212, 0.15) !important;
+  color: #67E8F9 !important;
+  border: 1px solid rgba(6, 182, 212, 0.35) !important;
+  font-weight: 700 !important;
+  padding: 2.5px 8.5px !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+}
+
+.wh-holding-stock-badge svg {
+  color: currentColor !important;
+  stroke: currentColor !important;
+}
+
+.wh-status-active-badge,
+[data-theme="fast"] .wh-status-active-badge,
+[data-theme="spatial"] .wh-status-active-badge {
+  background-color: #ECFDF5 !important;
+  color: #065F46 !important;
+  border: 1px solid #A7F3D0 !important;
+  font-weight: 700 !important;
+  padding: 2.5px 8.5px !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+}
+
+[data-theme="neumorphic"] .wh-status-active-badge {
+  background-color: #ECFDF5 !important;
+  color: #065F46 !important;
+  border: none !important;
+  font-weight: 700 !important;
+  padding: 2.5px 8.5px !important;
+  border-radius: 9999px !important;
+  box-shadow: 0 1px 2px rgba(16, 185, 129, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+}
+
+[data-theme="dark"] .wh-status-active-badge {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  color: #6EE7B7 !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+  font-weight: 700 !important;
+  padding: 2.5px 8.5px !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+}
+
+.wh-status-inactive-badge,
+[data-theme="fast"] .wh-status-inactive-badge,
+[data-theme="spatial"] .wh-status-inactive-badge {
+  background-color: #F1F5F9 !important;
+  color: #64748B !important;
+  border: 1px solid #E2E8F0 !important;
+  font-weight: 600 !important;
+  padding: 2.5px 8.5px !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+}
+
+[data-theme="neumorphic"] .wh-status-inactive-badge {
+  background-color: #F1F5F9 !important;
+  color: #64748B !important;
+  border: none !important;
+  font-weight: 600 !important;
+  padding: 2.5px 8.5px !important;
+  border-radius: 9999px !important;
+  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.05) !important;
+}
+
+[data-theme="dark"] .wh-status-inactive-badge {
+  background-color: rgba(148, 163, 184, 0.12) !important;
+  color: #94A3B8 !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  font-weight: 600 !important;
+  padding: 2.5px 8.5px !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+}
+
 /* Symmetrical Standardized Button Sizing across Warehouse Detail */
 .wh-btn-header,
 [data-theme="neumorphic"] .wh-btn-header,
@@ -2714,10 +2816,10 @@ a.bg-cyan-700 {
 /* ==========================================================================
    Universal High-Contrast Accessible Badges & Status Pills
    ========================================================================== */
-[data-theme="neumorphic"] span[class*="bg-emerald-"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]),
-[data-theme="neumorphic"] span[class*="bg-green-"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]),
-[data-theme="neumorphic"] span[class*="rounded-full"][class*="emerald"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]),
-[data-theme="neumorphic"] span[class*="rounded-full"][class*="green"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]),
+[data-theme="neumorphic"] span[class*="bg-emerald-"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]):not(.wh-holding-stock-badge):not(.wh-status-active-badge),
+[data-theme="neumorphic"] span[class*="bg-green-"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]):not(.wh-holding-stock-badge):not(.wh-status-active-badge),
+[data-theme="neumorphic"] span[class*="rounded-full"][class*="emerald"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]):not(.wh-holding-stock-badge):not(.wh-status-active-badge),
+[data-theme="neumorphic"] span[class*="rounded-full"][class*="green"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]):not(.wh-holding-stock-badge):not(.wh-status-active-badge),
 [data-theme="neumorphic"] .badge-success,
 [data-theme="neumorphic"] .status-pill-success {
   background-color: #059669 !important;
@@ -2728,10 +2830,10 @@ a.bg-cyan-700 {
   border-radius: 9999px !important;
   padding: 3px 10px !important;
 }
-[data-theme="neumorphic"] span[class*="bg-emerald-"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]) *,
-[data-theme="neumorphic"] span[class*="bg-green-"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]) *,
-[data-theme="neumorphic"] span[class*="rounded-full"][class*="emerald"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]) *,
-[data-theme="neumorphic"] span[class*="rounded-full"][class*="green"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]) * {
+[data-theme="neumorphic"] span[class*="bg-emerald-"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]):not(.wh-holding-stock-badge):not(.wh-status-active-badge) *,
+[data-theme="neumorphic"] span[class*="bg-green-"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]):not(.wh-holding-stock-badge):not(.wh-status-active-badge) *,
+[data-theme="neumorphic"] span[class*="rounded-full"][class*="emerald"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]):not(.wh-holding-stock-badge):not(.wh-status-active-badge) *,
+[data-theme="neumorphic"] span[class*="rounded-full"][class*="green"]:not(.pos-status-dot):not([class*="w-1"]):not([class*="w-2"]):not([class*="h-1"]):not([class*="h-2"]):not(.wh-holding-stock-badge):not(.wh-status-active-badge) * {
   color: #FFFFFF !important;
 }
 

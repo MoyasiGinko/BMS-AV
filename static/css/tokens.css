@@ -511,5 +511,56 @@ body.overflow-hidden {
   box-shadow: none !important;
 }
 
+/* Warehouse Bin Status & Capability Badges */
+.wh-holding-stock-badge {
+  background-color: #E0F2FE !important;
+  color: #0369A1 !important;
+  border: 1px solid #BAE6FD !important;
+  font-weight: 700 !important;
+  padding: 2.5px 8px !important;
+  border-radius: 9999px !important;
+}
+
+[data-theme="dark"] .wh-holding-stock-badge {
+  background-color: rgba(6, 182, 212, 0.15) !important;
+  color: #67E8F9 !important;
+  border: 1px solid rgba(6, 182, 212, 0.35) !important;
+}
+
+.wh-holding-stock-badge svg {
+  color: currentColor !important;
+  stroke: currentColor !important;
+}
+
+.wh-status-active-badge {
+  background-color: #ECFDF5 !important;
+  color: #065F46 !important;
+  border: 1px solid #A7F3D0 !important;
+  font-weight: 700 !important;
+  padding: 2.5px 8px !important;
+  border-radius: 9999px !important;
+}
+
+[data-theme="dark"] .wh-status-active-badge {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  color: #6EE7B7 !important;
+  border: 1px solid rgba(16, 185, 129, 0.35) !important;
+}
+
+.wh-status-inactive-badge {
+  background-color: #F1F5F9 !important;
+  color: #64748B !important;
+  border: 1px solid #E2E8F0 !important;
+  font-weight: 600 !important;
+  padding: 2.5px 8px !important;
+  border-radius: 9999px !important;
+}
+
+[data-theme="dark"] .wh-status-inactive-badge {
+  background-color: rgba(148, 163, 184, 0.12) !important;
+  color: #94A3B8 !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+}
+
 
 
