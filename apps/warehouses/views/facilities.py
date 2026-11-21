@@ -17,10 +17,9 @@ from django.views.decorators.http import require_http_methods
 from apps.inventory import selectors as inventory_selectors
 from apps.inventory.models import StockLevel, StockTransfer, TransferStatus
 from apps.tenancy import selectors as tenancy_selectors
-from apps.tenancy import services as tenancy_services
 from apps.tenancy.models import Branch, Organization
 from apps.warehouses import selectors, services
-from apps.warehouses.forms import BranchForm, WarehouseForm
+from apps.warehouses.forms import WarehouseForm
 from apps.warehouses.models import (
     BranchWarehouse,
     BranchWarehouseAssignment,
@@ -322,114 +321,6 @@ def warehouse_list_view(request: HttpRequest) -> HttpResponse:
             "selected_type": wh_type_filter,
             "can_manage": can_manage,
             "active_subtab": "warehouses",
-        },
-    )
-
-
-def _handle_branch_delete(request: HttpRequest, org: Organization) -> None:
-    branch_id = request.POST.get("branch_id")
-    branch = tenancy_selectors.get_branch_by_id(organization_id=org.pk, branch_id=branch_id)
-    if branch:
-        try:
-            tenancy_services.delete_branch(branch=branch, actor=request.user)
-            messages.success(request, _("Branch '%(name)s' deleted.") % {"name": branch.name})
-        except ValidationError as exc:
-            messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
-
-
-def _handle_branch_save(request: HttpRequest, org: Organization, form: BranchForm) -> None:
-    if not form.is_valid():
-        for err_list in form.errors.values():
-            for err in err_list:
-                messages.error(request, err)
-        return
-
-    branch_id = request.POST.get("branch_id")
-    try:
-        if branch_id:
-            branch = tenancy_selectors.get_branch_by_id(organization_id=org.pk, branch_id=branch_id)
-            if branch:
-                tenancy_services.update_branch(
-                    branch=branch,
-                    name=form.cleaned_data["name"],
-                    code=form.cleaned_data["code"],
-                    address=form.cleaned_data["address"],
-                    phone=form.cleaned_data["phone"],
-                    is_headquarters=form.cleaned_data["is_headquarters"],
-                    is_active=form.cleaned_data["is_active"],
-                    actor=request.user,
-                )
-                messages.success(request, _("Branch '%(name)s' updated.") % {"name": branch.name})
-        else:
-            new_branch = tenancy_services.create_branch(
-                organization=org,
-                name=form.cleaned_data["name"],
-                code=form.cleaned_data["code"],
-                address=form.cleaned_data["address"],
-                phone=form.cleaned_data["phone"],
-                is_headquarters=form.cleaned_data["is_headquarters"],
-                warehouse_name=form.cleaned_data.get("warehouse_name") or None,
-                warehouse_code=form.cleaned_data.get("warehouse_code") or None,
-                warehouse_address=form.cleaned_data.get("warehouse_address") or None,
-                actor=request.user,
-            )
-            messages.success(request, _("Branch '%(name)s' created with dedicated warehouse.") % {"name": new_branch.name})
-    except ValidationError as exc:
-        messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
-
-
-def _handle_branch_post(request: HttpRequest, org: Organization) -> HttpResponse:
-    action = request.POST.get("action", "")
-    if action == "delete":
-        _handle_branch_delete(request, org)
-    elif action in ("link_warehouse", "link_warehouses", "link_branch"):
-        _handle_link_branch(request, org)
-    elif action in ("unlink_warehouse", "unlink_branch"):
-        _handle_unlink_branch(request, org)
-    elif action == "set_default_warehouse":
-        _handle_set_default_branch_warehouse(request, org)
-    else:
-        _handle_branch_save(request, org, BranchForm(request.POST))
-    return redirect("warehouses:branch_list")
-
-
-@login_required
-@require_http_methods(["GET", "POST"])
-def branch_list_view(request: HttpRequest) -> HttpResponse:
-    """Operating branches directory and management."""
-    org = _get_org(request)
-    if not _can_view(request.user, org):
-        raise PermissionDenied(_("You do not have permission to view branches."))
-
-    can_manage = _can_manage(request.user, org)
-    if request.method == "POST":
-        if not can_manage:
-            raise PermissionDenied(_("You do not have permission to manage branches."))
-        return _handle_branch_post(request, org)
-
-    branches = tenancy_selectors.list_organization_branches(organization_id=org.pk).select_related("dedicated_assignment__warehouse")
-    warehouses = selectors.list_warehouses(organization_id=org.pk, active_only=False).prefetch_related("storage_types")
-    mappings = selectors.list_branch_warehouse_mappings(organization_id=org.pk).prefetch_related("storage_sync_links__storage_type")
-    transfer_permissions = selectors.list_warehouse_transfer_permissions(organization_id=org.pk)
-
-    total_branches = branches.count()
-    hq_branch = branches.filter(is_headquarters=True).first()
-    active_branches = branches.filter(is_active=True).count()
-
-    return render(
-        request,
-        "warehouses/branch_list.html",
-        {
-            "organization": org,
-            "branches": branches,
-            "warehouses": warehouses,
-            "mappings": mappings,
-            "transfer_permissions": transfer_permissions,
-            "total_branches": total_branches,
-            "hq_branch": hq_branch,
-            "active_branches": active_branches,
-            "can_manage": can_manage,
-            "active_subtab": "branches",
         },
     )
 

@@ -5,11 +5,14 @@ from apps.warehouses.views.adjustments import (
     adjustment_detail_view,
     adjustment_list_view,
 )
+from apps.warehouses.views.branches import (
+    branch_detail_view,
+    branch_list_view,
+)
 from apps.warehouses.views.dashboard import (
     warehouse_dashboard_view,
 )
 from apps.warehouses.views.facilities import (
-    branch_list_view,
     warehouse_detail_view,
     warehouse_list_view,
 )
@@ -46,6 +49,7 @@ __all__ = [
     "adjustment_create_view",
     "adjustment_detail_view",
     "adjustment_list_view",
+    "branch_detail_view",
     "branch_list_view",
     "location_list_view",
     "movement_ledger_view",

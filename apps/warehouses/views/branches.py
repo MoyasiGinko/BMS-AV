@@ -1,0 +1,496 @@
+"""Operating branch directory and detail views."""
+
+from decimal import Decimal
+from typing import Any
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db.models import F, Q, Sum
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.translation import gettext as _
+from django.views.decorators.http import require_http_methods
+
+from apps.inventory import selectors as inventory_selectors
+from apps.inventory.models import StockLevel, StockTransfer, TransferStatus
+from apps.tenancy import selectors as tenancy_selectors
+from apps.tenancy import services as tenancy_services
+from apps.tenancy.models import (
+    Branch,
+    BranchWarehouse,
+    BranchWarehouseAssignment,
+    BranchWarehouseRelationshipType,
+    Organization,
+    WarehouseType,
+)
+from apps.warehouses import selectors, services
+from apps.warehouses.forms import BranchForm
+from apps.warehouses.models import Warehouse
+from apps.warehouses.views.common import (
+    ValidationError,
+    can_manage as _can_manage,
+    can_view as _can_view,
+    get_org as _get_org,
+)
+
+
+def _handle_branch_list_save(request: HttpRequest, org: Organization, form: BranchForm) -> None:
+    if not form.is_valid():
+        for err_list in form.errors.values():
+            for err in err_list:
+                messages.error(request, err)
+        return
+
+    branch_id = request.POST.get("branch_id")
+    try:
+        if branch_id:
+            branch = tenancy_selectors.get_branch_by_id(organization_id=org.pk, branch_id=branch_id)
+            if branch:
+                tenancy_services.update_branch(
+                    branch=branch,
+                    name=form.cleaned_data["name"],
+                    code=form.cleaned_data["code"],
+                    address=form.cleaned_data["address"],
+                    phone=form.cleaned_data["phone"],
+                    is_headquarters=form.cleaned_data["is_headquarters"],
+                    is_active=form.cleaned_data["is_active"],
+                    actor=request.user,
+                )
+                messages.success(request, _("Branch '%(name)s' updated.") % {"name": branch.name})
+        else:
+            new_branch = tenancy_services.create_branch(
+                organization=org,
+                name=form.cleaned_data["name"],
+                code=form.cleaned_data["code"],
+                address=form.cleaned_data["address"],
+                phone=form.cleaned_data["phone"],
+                is_headquarters=form.cleaned_data["is_headquarters"],
+                warehouse_name=form.cleaned_data.get("warehouse_name") or None,
+                warehouse_code=form.cleaned_data.get("warehouse_code") or None,
+                warehouse_address=form.cleaned_data.get("warehouse_address") or None,
+                actor=request.user,
+            )
+            messages.success(
+                request,
+                _("Branch '%(name)s' created with dedicated warehouse.") % {"name": new_branch.name},
+            )
+    except ValidationError as exc:
+        messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+
+
+def _handle_branch_list_post(request: HttpRequest, org: Organization) -> HttpResponse:
+    action = request.POST.get("action", "")
+    if action == "delete":
+        branch_id = request.POST.get("branch_id")
+        branch = tenancy_selectors.get_branch_by_id(organization_id=org.pk, branch_id=branch_id)
+        if branch:
+            try:
+                tenancy_services.delete_branch(branch=branch, actor=request.user)
+                messages.success(request, _("Branch '%(name)s' deleted.") % {"name": branch.name})
+            except ValidationError as exc:
+                messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+    elif action in ("link_warehouse", "link_warehouses", "link_branch"):
+        branch_id = request.POST.get("branch_id")
+        branch = tenancy_selectors.get_branch_by_id(organization_id=org.pk, branch_id=branch_id)
+        if branch:
+            _process_link_warehouse_post(request, org, branch)
+    elif action in ("unlink_warehouse", "unlink_branch"):
+        branch_id = request.POST.get("branch_id")
+        wh_id = request.POST.get("warehouse_id")
+        branch = tenancy_selectors.get_branch_by_id(organization_id=org.pk, branch_id=branch_id)
+        wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=wh_id)
+        if branch and wh:
+            services.unlink_warehouse_from_branch(
+                organization=org, branch=branch, warehouse=wh, actor=request.user
+            )
+            messages.success(
+                request,
+                _("Unlinked warehouse '%(wh)s' from branch '%(br)s'.") % {"wh": wh.name, "br": branch.name},
+            )
+    elif action == "set_default_warehouse":
+        branch_id = request.POST.get("branch_id")
+        wh_id = request.POST.get("warehouse_id")
+        branch = tenancy_selectors.get_branch_by_id(organization_id=org.pk, branch_id=branch_id)
+        wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=wh_id)
+        if branch and wh:
+            services.set_branch_default_warehouse(
+                organization=org, branch=branch, warehouse=wh, actor=request.user
+            )
+            messages.success(
+                request,
+                _("Warehouse '%(wh)s' set as primary fulfillment hub for %(branch)s.")
+                % {"wh": wh.name, "branch": branch.name},
+            )
+    else:
+        _handle_branch_list_save(request, org, BranchForm(request.POST))
+
+    return redirect("warehouses:branch_list")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def branch_list_view(request: HttpRequest) -> HttpResponse:
+    """Operating branches directory and management."""
+    org = _get_org(request)
+    if not _can_view(request.user, org):
+        raise PermissionDenied(_("You do not have permission to view branches."))
+
+    can_manage = _can_manage(request.user, org)
+    if request.method == "POST":
+        if not can_manage:
+            raise PermissionDenied(_("You do not have permission to manage branches."))
+        return _handle_branch_list_post(request, org)
+
+    branches = tenancy_selectors.list_organization_branches(organization_id=org.pk).select_related(
+        "dedicated_assignment__warehouse"
+    )
+    warehouses = selectors.list_warehouses(organization_id=org.pk, active_only=False).prefetch_related(
+        "storage_types"
+    )
+    mappings = selectors.list_branch_warehouse_mappings(organization_id=org.pk).prefetch_related(
+        "storage_sync_links__storage_type"
+    )
+    transfer_permissions = selectors.list_warehouse_transfer_permissions(organization_id=org.pk)
+
+    total_branches = branches.count()
+    hq_branch = branches.filter(is_headquarters=True).first()
+    active_branches = branches.filter(is_active=True).count()
+
+    return render(
+        request,
+        "warehouses/branch_list.html",
+        {
+            "organization": org,
+            "branches": branches,
+            "warehouses": warehouses,
+            "mappings": mappings,
+            "transfer_permissions": transfer_permissions,
+            "total_branches": total_branches,
+            "hq_branch": hq_branch,
+            "active_branches": active_branches,
+            "can_manage": can_manage,
+            "active_subtab": "branches",
+        },
+    )
+
+
+def _process_link_warehouse_post(request: HttpRequest, org: Organization, branch: Branch) -> None:
+    wh_id = request.POST.get("warehouse_id")
+    wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=wh_id)
+    if not wh:
+        messages.error(request, _("Warehouse not found."))
+        return
+
+    is_synced = request.POST.get("is_storage_synced") in ("on", "true", "True", "1")
+    is_default = request.POST.get("is_default") in ("on", "true", "True", "1")
+    can_sell = request.POST.get("can_sell", "true") in ("on", "true", "True", "1")
+    can_replenish = request.POST.get("can_replenish", "true") in ("on", "true", "True", "1")
+    priority_raw = request.POST.get("priority", "1")
+    priority_val = int(priority_raw) if str(priority_raw).isdigit() else 1
+
+    try:
+        services.link_warehouse_to_branch(
+            organization=org,
+            branch=branch,
+            warehouse=wh,
+            is_default=is_default,
+            can_sell=can_sell,
+            can_replenish=can_replenish,
+            is_storage_synced=is_synced,
+            priority=priority_val,
+            actor=request.user,
+        )
+        messages.success(
+            request,
+            _("Connected warehouse '%(wh)s' to branch '%(br)s'.") % {"wh": wh.name, "br": branch.name},
+        )
+    except ValidationError as exc:
+        messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+
+
+def _calculate_branch_overview_metrics(
+    org: Organization,
+    branch: Branch,
+    effective_warehouse: Warehouse | None,
+) -> dict[str, Any]:
+    """Calculate key performance indicators and inventory metrics for a branch."""
+    total_on_hand = Decimal("0")
+    total_skus = 0
+    low_stock_count = 0
+
+    if effective_warehouse:
+        stock_qs = StockLevel.all_tenants.filter(organization=org, warehouse=effective_warehouse)
+        total_on_hand = stock_qs.aggregate(total=Sum("on_hand"))["total"] or Decimal("0")
+        total_skus = stock_qs.filter(on_hand__gt=0).values("product_id").distinct().count()
+        low_stock_count = stock_qs.filter(
+            Q(reorder_point__isnull=False, on_hand__lte=F("reorder_point") + F("reserved"))
+            | Q(
+                reorder_point__isnull=True,
+                product__reorder_level__isnull=False,
+                on_hand__lte=F("product__reorder_level") + F("reserved"),
+            )
+        ).count()
+
+    connected_count = BranchWarehouse.all_tenants.filter(organization=org, branch=branch).count()
+    linked_count = BranchWarehouse.all_tenants.filter(
+        organization=org, branch=branch, relationship_type=BranchWarehouseRelationshipType.LINKED_SUPPLY
+    ).count()
+    sync_count = BranchWarehouse.all_tenants.filter(
+        organization=org, branch=branch, relationship_type=BranchWarehouseRelationshipType.SYNCHRONIZED
+    ).count()
+
+    pending_requests_count = StockTransfer.all_tenants.filter(
+        destination_branch=branch,
+        status=TransferStatus.PENDING_APPROVAL,
+    ).count()
+
+    inbound_transfers_count = StockTransfer.all_tenants.filter(
+        Q(destination_branch=branch)
+        | (Q(destination_warehouse=effective_warehouse) if effective_warehouse else Q(pk__isnull=True))
+    ).count()
+
+    completed_transfers_count = StockTransfer.all_tenants.filter(
+        Q(destination_branch=branch)
+        | (Q(destination_warehouse=effective_warehouse) if effective_warehouse else Q(pk__isnull=True)),
+        status=TransferStatus.COMPLETED,
+    ).count()
+
+    return {
+        "total_on_hand": total_on_hand,
+        "total_skus": total_skus,
+        "low_stock_count": low_stock_count,
+        "connected_count": connected_count,
+        "linked_count": linked_count,
+        "sync_count": sync_count,
+        "pending_requests_count": pending_requests_count,
+        "inbound_transfers_count": inbound_transfers_count,
+        "completed_transfers_count": completed_transfers_count,
+    }
+
+
+def _handle_branch_config_update(
+    request: HttpRequest,
+    org: Organization,
+    branch: Branch,
+) -> HttpResponse:
+    name = request.POST.get("name", "").strip()
+    code = request.POST.get("code", "").strip()
+    phone = request.POST.get("phone", "").strip()
+    address = request.POST.get("address", "").strip()
+    is_hq = request.POST.get("is_headquarters") in ("on", "true", "True", "1")
+    is_active = request.POST.get("is_active") in ("on", "true", "True", "1")
+    requires_auth = request.POST.get("requires_transfer_authorization") in ("on", "true", "True", "1")
+
+    if not name:
+        messages.error(request, _("Branch name is required."))
+        return redirect("warehouses:branch_detail", branch_id=branch.pk)
+
+    try:
+        tenancy_services.update_branch(
+            branch=branch,
+            name=name,
+            code=code,
+            address=address,
+            phone=phone,
+            is_headquarters=is_hq,
+            is_active=is_active,
+            actor=request.user,
+        )
+        services.set_branch_transfer_authorization_requirement(
+            organization=org,
+            branch=branch,
+            requires_authorization=requires_auth,
+            actor=request.user,
+        )
+        messages.success(request, _("Branch configurations saved."))
+    except ValidationError as exc:
+        messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+
+    return redirect(f"/warehouses/branches/{branch.pk}/#configs")
+
+
+def _handle_branch_dedicated_assignment(
+    request: HttpRequest,
+    org: Organization,
+    branch: Branch,
+    action: str,
+) -> HttpResponse:
+    if action == "assign_dedicated_warehouse":
+        wh_id = request.POST.get("warehouse_id")
+        wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=wh_id)
+        if wh:
+            try:
+                services.assign_branch_dedicated_warehouse(
+                    organization=org,
+                    branch=branch,
+                    warehouse=wh,
+                    actor=request.user,
+                )
+                messages.success(
+                    request,
+                    _("Warehouse '%(wh)s' assigned as dedicated facility for %(branch)s.")
+                    % {"wh": wh.name, "branch": branch.name},
+                )
+            except ValidationError as exc:
+                messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+    elif action == "detach_dedicated_warehouse":
+        BranchWarehouseAssignment.all_tenants.filter(organization=org, branch=branch).delete()
+        messages.success(request, _("Dedicated warehouse detached from %(branch)s.") % {"branch": branch.name})
+
+    return redirect(f"/warehouses/branches/{branch.pk}/#warehouses")
+
+
+def _handle_branch_warehouse_links(
+    request: HttpRequest,
+    org: Organization,
+    branch: Branch,
+    action: str,
+) -> HttpResponse:
+    if action == "link_warehouse":
+        _process_link_warehouse_post(request, org, branch)
+    elif action == "unlink_warehouse":
+        wh_id = request.POST.get("warehouse_id")
+        wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=wh_id)
+        if wh:
+            services.unlink_warehouse_from_branch(
+                organization=org, branch=branch, warehouse=wh, actor=request.user
+            )
+            messages.success(
+                request,
+                _("Unlinked warehouse '%(wh)s' from %(branch)s.") % {"wh": wh.name, "branch": branch.name},
+            )
+    elif action == "set_default_warehouse":
+        wh_id = request.POST.get("warehouse_id")
+        wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=wh_id)
+        if wh:
+            services.set_branch_default_warehouse(
+                organization=org, branch=branch, warehouse=wh, actor=request.user
+            )
+            messages.success(
+                request,
+                _("Warehouse '%(wh)s' set as default fulfillment hub for %(branch)s.")
+                % {"wh": wh.name, "branch": branch.name},
+            )
+
+    return redirect(f"/warehouses/branches/{branch.pk}/#warehouses")
+
+
+def _handle_branch_delete_action(
+    request: HttpRequest,
+    branch: Branch,
+) -> HttpResponse:
+    try:
+        tenancy_services.delete_branch(branch=branch, actor=request.user)
+        messages.success(request, _("Branch '%(name)s' deleted.") % {"name": branch.name})
+        return redirect("warehouses:branch_list")
+    except ValidationError as exc:
+        messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+        return redirect(f"/warehouses/branches/{branch.pk}/#configs")
+
+
+def _handle_branch_detail_post(
+    request: HttpRequest,
+    org: Organization,
+    branch: Branch,
+) -> HttpResponse:
+    action = request.POST.get("action", "")
+
+    if action == "update_branch":
+        return _handle_branch_config_update(request, org, branch)
+    if action in ("assign_dedicated_warehouse", "detach_dedicated_warehouse"):
+        return _handle_branch_dedicated_assignment(request, org, branch, action)
+    if action in ("link_warehouse", "unlink_warehouse", "set_default_warehouse"):
+        return _handle_branch_warehouse_links(request, org, branch, action)
+    if action == "delete_branch":
+        return _handle_branch_delete_action(request, branch)
+
+    return redirect("warehouses:branch_detail", branch_id=branch.pk)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
+    """Detailed management view for a single branch outlet."""
+    org = _get_org(request)
+    if not _can_view(request.user, org):
+        raise PermissionDenied(_("You do not have permission to view branches."))
+
+    can_manage = _can_manage(request.user, org)
+    branch = get_object_or_404(Branch.all_tenants, organization=org, pk=branch_id)
+
+    if request.method == "POST":
+        if not can_manage:
+            raise PermissionDenied(_("You do not have permission to manage branches."))
+        return _handle_branch_detail_post(request, org, branch)
+
+    dedicated_wh = branch.dedicated_warehouse
+    effective_wh = branch.effective_sales_warehouse
+
+    connected_warehouses = (
+        BranchWarehouse.all_tenants.filter(organization=org, branch=branch)
+        .select_related("warehouse")
+        .order_by("-is_default", "priority", "warehouse__name")
+    )
+    connected_wh_ids = set(connected_warehouses.values_list("warehouse_id", flat=True))
+
+    all_active_warehouses = Warehouse.all_tenants.filter(organization=org, is_active=True).order_by("name")
+    available_to_link = all_active_warehouses.exclude(pk__in=connected_wh_ids)
+    available_to_dedicate = all_active_warehouses.filter(
+        Q(warehouse_type=WarehouseType.BRANCH) | Q(dedicated_assignment__isnull=True)
+    )
+    if dedicated_wh:
+        available_to_dedicate = available_to_dedicate.exclude(pk=dedicated_wh.pk)
+
+    overview_metrics = _calculate_branch_overview_metrics(org, branch, effective_wh)
+
+    top_stock_items = []
+    if effective_wh:
+        top_stock_items = inventory_selectors.list_stock_levels(
+            organization=org, warehouse=effective_wh
+        ).order_by("-on_hand")[:5]
+
+    recent_transfers = (
+        StockTransfer.all_tenants.filter(
+            Q(destination_branch=branch)
+            | (Q(destination_warehouse=effective_wh) if effective_wh else Q(pk__isnull=True))
+        )
+        .select_related("source_warehouse", "created_by")
+        .order_by("-created_at")[:8]
+    )
+
+    pending_requests = (
+        StockTransfer.all_tenants.filter(
+            destination_branch=branch,
+            status=TransferStatus.PENDING_APPROVAL,
+        )
+        .select_related("source_warehouse", "created_by")
+        .order_by("-created_at")
+    )
+
+    initial_tab = request.GET.get("tab", "overview").lower().strip()
+    if initial_tab not in {"overview", "warehouses", "configs", "settings"}:
+        initial_tab = "overview"
+    if initial_tab == "settings":
+        initial_tab = "configs"
+
+    return render(
+        request,
+        "warehouses/branch_detail.html",
+        {
+            "organization": org,
+            "branch": branch,
+            "dedicated_warehouse": dedicated_wh,
+            "effective_warehouse": effective_wh,
+            "connected_warehouses": connected_warehouses,
+            "available_to_link": available_to_link,
+            "available_to_dedicate": available_to_dedicate,
+            "overview_metrics": overview_metrics,
+            "top_stock_items": top_stock_items,
+            "recent_transfers": recent_transfers,
+            "pending_requests": pending_requests,
+            "initial_tab": initial_tab,
+            "can_manage": can_manage,
+            "active_subtab": "branches",
+        },
+    )

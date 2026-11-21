@@ -225,7 +225,9 @@
               <!-- Branch Name, Code, and Role Badge -->
               <td class="py-3 px-4">
                 <div class="flex items-center gap-2">
-                  <span class="font-semibold text-[var(--text)]">{{ branch.name }}</span>
+                  <a href="{% url 'warehouses:branch_detail' branch_id=branch.pk %}" class="font-semibold text-[var(--text)] hover:text-[var(--brand-600)] transition-colors">
+                    {{ branch.name }}
+                  </a>
                   {% if branch.is_headquarters %}
                     <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
                       {% trans "Headquarters" %}
@@ -233,7 +235,9 @@
                   {% endif %}
                 </div>
                 <div class="text-xs text-[var(--text-muted)] font-mono mt-0.5">
-                  {{ branch.code|default:"—" }}
+                  <a href="{% url 'warehouses:branch_detail' branch_id=branch.pk %}" class="hover:underline text-[var(--text-muted)]">
+                    {{ branch.code|default:"—" }}
+                  </a>
                 </div>
               </td>
 
@@ -321,6 +325,12 @@
               {% if can_manage %}
                 <td class="py-3 px-4 text-right">
                   <div class="inline-flex items-center gap-3">
+                    <a
+                      href="{% url 'warehouses:branch_detail' branch_id=branch.pk %}"
+                      class="text-xs font-semibold text-[var(--brand-600)] hover:underline"
+                    >
+                      {% trans "View" %}
+                    </a>
                     <a
                       href="{% url 'warehouses:push_send' %}?destination_branch={{ branch.id }}"
                       class="text-xs font-medium text-indigo-600 hover:text-indigo-700"

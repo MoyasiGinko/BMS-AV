@@ -1,0 +1,1009 @@
+{% extends "layouts/app.html" %}
+{% load i18n %}
+
+{% block title %}{{ branch.name }} | {% trans "Branches" %}{% endblock %}
+
+{% block container_class %}max-w-none! w-full pb-6 sm:pb-8{% endblock %}
+
+{% block subnav %}
+  {% include "warehouses/partials/_navigation_tabs.html" with active_tab="branches" %}
+{% endblock %}
+
+{% block content %}
+<div
+  x-data="{
+    activeTab: (function() {
+      try {
+        const rawHash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase().trim();
+        const queryTab = (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase().trim();
+        const key = rawHash || queryTab;
+        if (['overview'].includes(key)) return 'overview';
+        if (['warehouses', 'warehouse', 'storage'].includes(key)) return 'warehouses';
+        if (['configs', 'config', 'settings', 'details'].includes(key)) return 'configs';
+      } catch (e) {}
+      return '{{ initial_tab|default:'overview' }}';
+    })(),
+    assignDedicatedModalOpen: false,
+    connectWarehouseModalOpen: false,
+    getTabFromUrl() {
+      try {
+        const rawHash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase().trim();
+        const queryTab = (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase().trim();
+        const key = rawHash || queryTab;
+        if (['overview'].includes(key)) return 'overview';
+        if (['warehouses', 'warehouse', 'storage'].includes(key)) return 'warehouses';
+        if (['configs', 'config', 'settings', 'details'].includes(key)) return 'configs';
+      } catch (e) {}
+      return null;
+    },
+    setTab(tab, push = true) {
+      if (!tab) return;
+      this.activeTab = tab;
+      const targetHash = '#' + tab;
+      if (window.location.hash !== targetHash) {
+        if (push && history.pushState) {
+          history.pushState({ tab: tab }, '', targetHash);
+        } else if (history.replaceState) {
+          history.replaceState({ tab: tab }, '', targetHash);
+        } else {
+          window.location.hash = targetHash;
+        }
+      }
+    },
+    init() {
+      const fromUrl = this.getTabFromUrl();
+      if (fromUrl && fromUrl !== this.activeTab) {
+        this.activeTab = fromUrl;
+      }
+      if (!window.location.hash && history.replaceState) {
+        history.replaceState({ tab: this.activeTab }, '', '#' + this.activeTab);
+      }
+      window.addEventListener('hashchange', () => {
+        const tab = this.getTabFromUrl();
+        if (tab && tab !== this.activeTab) {
+          this.activeTab = tab;
+        }
+      });
+      window.addEventListener('popstate', (e) => {
+        const tab = (e.state && e.state.tab) || this.getTabFromUrl();
+        if (tab && tab !== this.activeTab) {
+          this.activeTab = tab;
+        }
+      });
+    }
+  }"
+  class="space-y-6 w-full"
+>
+  <!-- Breadcrumb & Branch Header -->
+  <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-[var(--border)] pb-4">
+    <div class="space-y-1">
+      <div class="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+        <a href="{% url 'warehouses:branch_list' %}" class="hover:text-[var(--text)] transition-colors">{% trans "Branches" %}</a>
+        <span>/</span>
+        <span class="text-[var(--text)] font-medium">{{ branch.name }}</span>
+      </div>
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <h1 class="text-xl font-bold text-[var(--text)] tracking-tight">{{ branch.name }}</h1>
+        <span class="font-mono text-xs px-2 py-0.5 rounded-md bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-muted)] font-semibold">
+          {{ branch.code|default:"—" }}
+        </span>
+        {% if branch.is_headquarters %}
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+            <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+            {% trans "Headquarters" %}
+          </span>
+        {% endif %}
+        {% if branch.is_active %}
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            {% trans "Active" %}
+          </span>
+        {% else %}
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+            {% trans "Inactive" %}
+          </span>
+        {% endif %}
+      </div>
+      <p class="text-xs text-[var(--text-muted)]">
+        {% if branch.address %}{{ branch.address }}{% else %}{% trans "No address configured" %}{% endif %}
+        {% if branch.phone %}&bull; <span class="font-mono">{{ branch.phone }}</span>{% endif %}
+      </p>
+    </div>
+
+    <!-- Quick Action Buttons -->
+    <div class="flex items-center gap-2.5 flex-wrap">
+      {% if can_manage %}
+        <a
+          href="{% url 'warehouses:push_send' %}?destination_branch={{ branch.id }}"
+          class="wh-btn-header bg-[var(--brand-600)] text-white hover:bg-[var(--brand-700)] cursor-pointer neu-btn-raised"
+          title="{% trans 'Transfer stock to this branch' %}"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          {% trans "Send stock" %}
+        </a>
+      {% endif %}
+      <button
+        type="button"
+        @click="setTab('configs')"
+        class="wh-btn-header bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer neu-btn-raised"
+        title="{% trans 'Edit branch settings' %}"
+      >
+        <svg class="w-3.5 h-3.5 text-[var(--text-muted)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+        {% trans "Edit" %}
+      </button>
+    </div>
+  </div>
+
+  <!-- Segmented Navigation Capsule (Minimal, No Count Badges) -->
+  <div class="flex items-center">
+    <div class="wh-header-tabs-capsule inline-flex items-center">
+      <nav class="inline-flex items-center gap-1.5 text-xs font-medium" aria-label="{% trans 'Branch sections' %}">
+        <button
+          type="button"
+          @click="setTab('overview')"
+          :class="activeTab === 'overview' ? 'wh-tab-active bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
+          class="h-9 px-4 rounded-xl transition-all inline-flex items-center gap-2 whitespace-nowrap cursor-pointer text-xs"
+        >
+          <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          {% trans "Overview" %}
+        </button>
+
+        <button
+          type="button"
+          @click="setTab('warehouses')"
+          :class="(activeTab === 'warehouses' || activeTab === 'storage') ? 'wh-tab-active bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
+          class="h-9 px-4 rounded-xl transition-all inline-flex items-center gap-2 whitespace-nowrap cursor-pointer text-xs"
+        >
+          <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+          {% trans "Warehouses" %}
+        </button>
+
+        <button
+          type="button"
+          @click="setTab('configs')"
+          :class="(activeTab === 'configs' || activeTab === 'settings') ? 'wh-tab-active bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
+          class="h-9 px-4 rounded-xl transition-all inline-flex items-center gap-2 whitespace-nowrap cursor-pointer text-xs"
+        >
+          <svg class="w-4 h-4 text-purple-600 dark:text-purple-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          {% trans "Branch Configs" %}
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 1: OVERVIEW ==================== -->
+  <div x-show="activeTab === 'overview'" {% if initial_tab != 'overview' %}style="display: none;"{% endif %} class="space-y-6">
+    <!-- 4 Clean Minimal Metric Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Card 1: Sales Fulfillment Warehouse -->
+      <div class="wh-vibrant-card wh-tint-slate p-4 rounded-xl flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{% trans "Sales Warehouse" %}</span>
+          <span class="w-2 h-2 rounded-full {% if effective_warehouse %}bg-emerald-500{% else %}bg-amber-500{% endif %}"></span>
+        </div>
+        <div class="mt-2">
+          {% if effective_warehouse %}
+            <a href="{% url 'warehouses:detail' warehouse_id=effective_warehouse.pk %}" class="text-base font-bold text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors truncate block">
+              {{ effective_warehouse.name }}
+            </a>
+            <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
+              {% if dedicated_warehouse %}
+                <span class="font-medium text-emerald-600 dark:text-emerald-400">{% trans "Dedicated (1:1)" %}</span>
+              {% else %}
+                <span class="font-medium text-indigo-600 dark:text-indigo-400">{% trans "Synchronized (1:N)" %}</span>
+              {% endif %}
+            </div>
+          {% else %}
+            <div class="text-sm font-semibold text-rose-500">{% trans "Not assigned" %}</div>
+            <div class="text-xs text-slate-400 mt-0.5">{% trans "Configure in Warehouses tab" %}</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Card 2: Connected Warehouses -->
+      <div class="wh-vibrant-card wh-tint-slate p-4 rounded-xl flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{% trans "Connected Warehouses" %}</span>
+          <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+        </div>
+        <div class="mt-2">
+          <div class="text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums">
+            {{ overview_metrics.connected_count }}
+          </div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {{ overview_metrics.linked_count }} {% trans "supply" %} &bull; {{ overview_metrics.sync_count }} {% trans "synced" %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Stock On-Hand -->
+      <div class="wh-vibrant-card wh-tint-slate p-4 rounded-xl flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{% trans "Units in Stock" %}</span>
+          <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+        </div>
+        <div class="mt-2">
+          <div class="text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums">
+            {{ overview_metrics.total_on_hand|floatformat:0 }}
+          </div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {{ overview_metrics.total_skus }} {% trans "active products" %}
+            {% if overview_metrics.low_stock_count > 0 %}
+              &bull; <span class="text-amber-600 font-medium">{{ overview_metrics.low_stock_count }} {% trans "low" %}</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4: Supply Movements -->
+      <div class="wh-vibrant-card wh-tint-slate p-4 rounded-xl flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">{% trans "Transfers & Inbound" %}</span>
+          <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+        </div>
+        <div class="mt-2">
+          <div class="text-2xl font-bold text-slate-900 dark:text-white font-mono tabular-nums">
+            {{ overview_metrics.inbound_transfers_count }}
+          </div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {% if overview_metrics.pending_requests_count > 0 %}
+              <span class="text-amber-600 font-medium">{{ overview_metrics.pending_requests_count }} {% trans "pending approval" %}</span>
+            {% else %}
+              <span class="text-emerald-600 font-medium">{{ overview_metrics.completed_transfers_count }} {% trans "completed" %}</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Visual Analytics & Branch Profile -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Left (8 cols): Transfer Flow Activity Chart -->
+      <div class="lg:col-span-8 wh-vibrant-card wh-tint-slate p-5 rounded-2xl flex flex-col justify-between space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-500"></span>
+            <div>
+              <h2 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                {% trans "Transfer Flow Activity" %}
+              </h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {% trans "Stock movements and fulfillment transfers to this branch" %}
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs font-medium bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-xl">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span class="text-slate-700 dark:text-slate-300 font-mono">{{ overview_metrics.inbound_transfers_count }}</span>
+            <span class="text-slate-500 dark:text-slate-400">{% trans "total movements" %}</span>
+          </div>
+        </div>
+
+        <!-- Sunken Chart Well -->
+        <div class="wh-sunken-well rounded-xl p-4 bg-slate-50/70 dark:bg-slate-900/60 relative overflow-hidden flex flex-col justify-end min-h-[140px]" role="img" aria-label="{% trans 'Transfer flow activity chart' %}">
+          <div class="absolute inset-x-4 top-6 border-b border-slate-200/60 dark:border-slate-800/60"></div>
+          <div class="absolute inset-x-4 top-16 border-b border-slate-200/60 dark:border-slate-800/60"></div>
+          <div class="absolute inset-x-4 top-26 border-b border-slate-200/60 dark:border-slate-800/60"></div>
+
+          <svg class="w-full h-28" viewBox="0 0 500 110" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="brTransferFlowGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.32" />
+                <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.0" />
+              </linearGradient>
+            </defs>
+            <path d="M 0,90 Q 60,75 120,45 T 240,60 T 360,25 T 500,15 L 500,110 L 0,110 Z" fill="url(#brTransferFlowGrad)" />
+            <path d="M 0,90 Q 60,75 120,45 T 240,60 T 360,25 T 500,15" fill="none" stroke="#06b6d4" stroke-width="3" stroke-linecap="round" />
+            <circle cx="120" cy="45" r="4.5" fill="#06b6d4" />
+            <circle cx="240" cy="60" r="4" fill="#0891b2" />
+            <circle cx="360" cy="25" r="4.5" fill="#06b6d4" />
+            <circle cx="500" cy="15" r="4.5" fill="#06b6d4" />
+          </svg>
+        </div>
+
+        <!-- Activity Breakdown Metrics -->
+        <div class="grid grid-cols-3 gap-3 pt-1">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-center">
+            <div class="text-xs text-slate-500 dark:text-slate-400">{% trans "Inbound" %}</div>
+            <div class="text-lg font-bold text-slate-900 dark:text-white font-mono mt-0.5">{{ overview_metrics.inbound_transfers_count }}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-center">
+            <div class="text-xs text-slate-500 dark:text-slate-400">{% trans "Pending" %}</div>
+            <div class="text-lg font-bold {% if overview_metrics.pending_requests_count > 0 %}text-amber-600 dark:text-amber-400{% else %}text-slate-900 dark:text-white{% endif %} font-mono mt-0.5">{{ overview_metrics.pending_requests_count }}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-center">
+            <div class="text-xs text-slate-500 dark:text-slate-400">{% trans "Completed" %}</div>
+            <div class="text-lg font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5">{{ overview_metrics.completed_transfers_count }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right (4 cols): Branch Details Summary -->
+      <div class="lg:col-span-4 wh-vibrant-card wh-tint-slate p-5 rounded-2xl flex flex-col justify-between space-y-4">
+        <div>
+          <div class="flex items-center gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-800/80">
+            <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">{% trans "Branch Details" %}</h2>
+          </div>
+
+          <dl class="space-y-3 pt-3 text-xs">
+            <div class="flex items-center justify-between">
+              <dt class="text-slate-500 dark:text-slate-400">{% trans "Branch code" %}</dt>
+              <dd class="font-mono font-semibold text-slate-900 dark:text-white">{{ branch.code|default:"—" }}</dd>
+            </div>
+            <div class="flex items-center justify-between">
+              <dt class="text-slate-500 dark:text-slate-400">{% trans "Classification" %}</dt>
+              <dd class="font-medium text-slate-900 dark:text-white">
+                {% if branch.is_headquarters %}{% trans "Headquarters" %}{% else %}{% trans "Retail outlet" %}{% endif %}
+              </dd>
+            </div>
+            <div class="flex items-center justify-between">
+              <dt class="text-slate-500 dark:text-slate-400">{% trans "Phone" %}</dt>
+              <dd class="font-mono text-slate-900 dark:text-white">{{ branch.phone|default:"—" }}</dd>
+            </div>
+            <div class="flex items-center justify-between">
+              <dt class="text-slate-500 dark:text-slate-400">{% trans "Transfer approval" %}</dt>
+              <dd class="font-medium">
+                {% if branch.requires_transfer_authorization %}
+                  <span class="text-amber-600 dark:text-amber-400">{% trans "Required" %}</span>
+                {% else %}
+                  <span class="text-slate-600 dark:text-slate-400">{% trans "Standard" %}</span>
+                {% endif %}
+              </dd>
+            </div>
+            <div class="pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
+              <dt class="text-slate-500 dark:text-slate-400 mb-1">{% trans "Address" %}</dt>
+              <dd class="text-slate-800 dark:text-slate-200 leading-relaxed">{{ branch.address|default:"—" }}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="pt-3 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between">
+          <button
+            type="button"
+            @click="setTab('configs')"
+            class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+          >
+            {% trans "Edit configurations" %} &rarr;
+          </button>
+          <button
+            type="button"
+            @click="setTab('warehouses')"
+            class="text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+          >
+            {% trans "Manage warehouses" %} &rarr;
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stock Holdings & Recent Transfers Preview -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Top Stock Holdings (6 cols) -->
+      <div class="lg:col-span-6 wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4">
+        <div class="flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">{% trans "Top Stock in Sales Warehouse" %}</h2>
+          </div>
+          {% if effective_warehouse %}
+            <a href="{% url 'warehouses:detail' warehouse_id=effective_warehouse.pk %}#storage" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">
+              {% trans "View all stock" %} &rarr;
+            </a>
+          {% endif %}
+        </div>
+
+        {% if top_stock_items %}
+          <div class="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+            {% for item in top_stock_items %}
+              <div class="py-2.5 flex items-center justify-between text-xs">
+                <div>
+                  <div class="font-semibold text-slate-900 dark:text-white">{{ item.product.name }}</div>
+                  <div class="text-slate-400 font-mono text-[11px]">{{ item.product.sku }}</div>
+                </div>
+                <div class="text-right">
+                  <div class="font-bold font-mono text-slate-900 dark:text-white">{{ item.on_hand|floatformat:0 }}</div>
+                  <div class="text-[11px] text-slate-400">{% trans "units" %}</div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="py-8 text-center text-xs text-slate-500 space-y-2">
+            <p>{% trans "No inventory records in sales warehouse." %}</p>
+            {% if effective_warehouse and can_manage %}
+              <a
+                href="{% url 'warehouses:push_send' %}?destination_branch={{ branch.id }}"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
+              >
+                {% trans "Send stock" %}
+              </a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Recent Transfers (6 cols) -->
+      <div class="lg:col-span-6 wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4">
+        <div class="flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+          <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 text-cyan-600 dark:text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">{% trans "Recent Inbound Transfers" %}</h2>
+          </div>
+          <a href="{% url 'warehouses:transfer_list' %}" class="text-xs text-indigo-600 dark:text-indigo-400 hover:underline">
+            {% trans "All transfers" %} &rarr;
+          </a>
+        </div>
+
+        {% if recent_transfers %}
+          <div class="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+            {% for transfer in recent_transfers %}
+              <div class="py-2.5 flex items-center justify-between text-xs">
+                <div>
+                  <a href="{% url 'warehouses:transfer_detail' pk=transfer.pk %}" class="font-semibold text-slate-900 dark:text-white hover:text-indigo-600 transition-colors">
+                    {{ transfer.transfer_number }}
+                  </a>
+                  <div class="text-slate-400 text-[11px]">
+                    {% trans "From" %} {{ transfer.source_warehouse.name|default:"—" }} &bull; {{ transfer.created_at|date:"M d, Y" }}
+                  </div>
+                </div>
+                <div>
+                  {% if transfer.status == 'completed' %}
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                      {% trans "Completed" %}
+                    </span>
+                  {% elif transfer.status == 'pending_approval' %}
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                      {% trans "Pending" %}
+                    </span>
+                  {% elif transfer.status == 'in_transit' %}
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/10 text-cyan-700 dark:text-cyan-300">
+                      {% trans "In transit" %}
+                    </span>
+                  {% else %}
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                      {{ transfer.get_status_display }}
+                    </span>
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="py-8 text-center text-xs text-slate-500">
+            {% trans "No recent transfer movements." %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 2: WAREHOUSES ==================== -->
+  <div x-show="activeTab === 'warehouses'" {% if initial_tab != 'warehouses' %}style="display: none;"{% endif %} class="space-y-6">
+    <!-- Section 1: Dedicated Sales Warehouse (1:1) -->
+    <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            {% trans "Dedicated Sales Warehouse (1:1)" %}
+          </h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {% trans "The dedicated physical facility holding sales inventory for this branch's daily transactions." %}
+          </p>
+        </div>
+        {% if can_manage %}
+          <button
+            type="button"
+            @click="assignDedicatedModalOpen = true"
+            class="wh-btn-header bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer neu-btn-raised"
+          >
+            {% if dedicated_warehouse %}
+              {% trans "Change warehouse" %}
+            {% else %}
+              {% trans "Assign warehouse" %}
+            {% endif %}
+          </button>
+        {% endif %}
+      </div>
+
+      {% if dedicated_warehouse %}
+        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2.5">
+              <a href="{% url 'warehouses:detail' warehouse_id=dedicated_warehouse.pk %}" class="text-base font-bold text-slate-900 dark:text-white hover:text-indigo-600 transition-colors">
+                {{ dedicated_warehouse.name }}
+              </a>
+              <span class="font-mono text-xs px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold">
+                {{ dedicated_warehouse.code|default:"—" }}
+              </span>
+              {% if dedicated_warehouse.is_active %}
+                <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                  {% trans "Active" %}
+                </span>
+              {% endif %}
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              {{ dedicated_warehouse.address|default:"No warehouse address configured" }}
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <a
+              href="{% url 'warehouses:detail' warehouse_id=dedicated_warehouse.pk %}"
+              class="wh-btn-section bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-600 cursor-pointer"
+            >
+              {% trans "View facility" %}
+            </a>
+            {% if can_manage %}
+              <form method="post" action="{% url 'warehouses:branch_detail' branch_id=branch.pk %}" class="inline" onsubmit="return confirm('{% trans "Detach dedicated warehouse from this branch?" %}');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="detach_dedicated_warehouse">
+                <button
+                  type="submit"
+                  class="wh-btn-section bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 hover:bg-rose-100 cursor-pointer"
+                >
+                  {% trans "Detach" %}
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      {% else %}
+        <div class="p-6 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-2">
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            {% trans "No dedicated warehouse is currently assigned to this branch." %}
+          </p>
+          {% if can_manage %}
+            <button
+              type="button"
+              @click="assignDedicatedModalOpen = true"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors cursor-pointer"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              {% trans "Assign warehouse" %}
+            </button>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Section 2: Connected Supply & Synchronized Warehouses (1:N) -->
+    <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+            {% trans "Connected Supply & Synchronized Warehouses" %}
+          </h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {% trans "Upstream distribution hubs providing replenishment stock or shared pool inventories." %}
+          </p>
+        </div>
+        {% if can_manage %}
+          <button
+            type="button"
+            @click="connectWarehouseModalOpen = true"
+            class="wh-btn-header bg-cyan-600 text-white hover:bg-cyan-700 cursor-pointer neu-btn-raised"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            {% trans "Connect warehouse" %}
+          </button>
+        {% endif %}
+      </div>
+
+      {% if connected_warehouses %}
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200/80 dark:border-slate-800/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th scope="col" class="py-2.5 px-3">{% trans "Warehouse" %}</th>
+                <th scope="col" class="py-2.5 px-3">{% trans "Relationship" %}</th>
+                <th scope="col" class="py-2.5 px-3">{% trans "Role" %}</th>
+                <th scope="col" class="py-2.5 px-3">{% trans "Permissions" %}</th>
+                <th scope="col" class="py-2.5 px-3">{% trans "Priority" %}</th>
+                {% if can_manage %}
+                  <th scope="col" class="py-2.5 px-3 text-right">{% trans "Actions" %}</th>
+                {% endif %}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+              {% for rel in connected_warehouses %}
+                <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
+                  <td class="py-3 px-3">
+                    <a href="{% url 'warehouses:detail' warehouse_id=rel.warehouse.pk %}" class="font-semibold text-slate-900 dark:text-white hover:text-indigo-600 transition-colors">
+                      {{ rel.warehouse.name }}
+                    </a>
+                    <div class="text-[11px] text-slate-400 font-mono">{{ rel.warehouse.code|default:"—" }}</div>
+                  </td>
+                  <td class="py-3 px-3">
+                    {% if rel.relationship_type == 'synchronized' %}
+                      <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
+                        {% trans "Synchronized (1:N)" %}
+                      </span>
+                    {% else %}
+                      <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/10 text-cyan-700 dark:text-cyan-300">
+                        {% trans "Replenishment Supply" %}
+                      </span>
+                    {% endif %}
+                  </td>
+                  <td class="py-3 px-3">
+                    {% if rel.is_default %}
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        {% trans "Default Hub" %}
+                      </span>
+                    {% else %}
+                      <span class="text-slate-400">{% trans "Secondary" %}</span>
+                    {% endif %}
+                  </td>
+                  <td class="py-3 px-3">
+                    <div class="flex items-center gap-2 text-[11px]">
+                      {% if rel.can_sell %}
+                        <span class="text-emerald-600 font-medium">{% trans "Sell" %}</span>
+                      {% endif %}
+                      {% if rel.can_replenish %}
+                        <span class="text-cyan-600 font-medium">{% trans "Replenish" %}</span>
+                      {% endif %}
+                    </div>
+                  </td>
+                  <td class="py-3 px-3 font-mono font-semibold text-slate-700 dark:text-slate-300">
+                    {{ rel.priority }}
+                  </td>
+                  {% if can_manage %}
+                    <td class="py-3 px-3 text-right">
+                      <div class="inline-flex items-center gap-2.5">
+                        {% if not rel.is_default %}
+                          <form method="post" action="{% url 'warehouses:branch_detail' branch_id=branch.pk %}" class="inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="set_default_warehouse">
+                            <input type="hidden" name="warehouse_id" value="{{ rel.warehouse.pk }}">
+                            <button type="submit" class="text-indigo-600 hover:underline font-semibold cursor-pointer">
+                              {% trans "Make default" %}
+                            </button>
+                          </form>
+                        {% endif %}
+                        <form method="post" action="{% url 'warehouses:branch_detail' branch_id=branch.pk %}" class="inline" onsubmit="return confirm('{% trans "Unlink this warehouse from the branch?" %}');">
+                          {% csrf_token %}
+                          <input type="hidden" name="action" value="unlink_warehouse">
+                          <input type="hidden" name="warehouse_id" value="{{ rel.warehouse.pk }}">
+                          <button type="submit" class="text-rose-500 hover:text-rose-600 font-semibold cursor-pointer">
+                            {% trans "Unlink" %}
+                          </button>
+                        </form>
+                      </div>
+                    </td>
+                  {% endif %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="py-8 text-center text-xs text-slate-500 space-y-2">
+          <p>{% trans "No replenishment supply warehouses connected yet." %}</p>
+          {% if can_manage %}
+            <button
+              type="button"
+              @click="connectWarehouseModalOpen = true"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-cyan-600 text-white hover:bg-cyan-700 transition-colors cursor-pointer"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              {% trans "Connect warehouse" %}
+            </button>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- ==================== TAB 3: BRANCH CONFIGS ==================== -->
+  <div x-show="activeTab === 'configs'" {% if initial_tab != 'configs' %}style="display: none;"{% endif %} class="space-y-6">
+    <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-5">
+      <div class="pb-3 border-b border-slate-200/80 dark:border-slate-800/80">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+          {% trans "Branch Configurations" %}
+        </h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          {% trans "Edit branch identity, contact information, headquarters designation, and transfer authorization policies." %}
+        </p>
+      </div>
+
+      <form method="post" action="{% url 'warehouses:branch_detail' branch_id=branch.pk %}" class="space-y-4 max-w-2xl">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_branch">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
+              {% trans "Branch name" %} <span class="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              name="name"
+              value="{{ branch.name }}"
+              required
+              class="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
+              {% trans "Branch code" %}
+            </label>
+            <input
+              type="text"
+              name="code"
+              value="{{ branch.code|default:'' }}"
+              class="w-full px-3 py-2 text-sm font-mono uppercase bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
+            {% trans "Phone" %}
+          </label>
+          <input
+            type="text"
+            name="phone"
+            value="{{ branch.phone|default:'' }}"
+            placeholder="+880..."
+            class="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
+            {% trans "Address" %}
+          </label>
+          <textarea
+            name="address"
+            rows="3"
+            class="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+          >{{ branch.address|default:'' }}</textarea>
+        </div>
+
+        <div class="space-y-3 pt-3 border-t border-slate-200/80 dark:border-slate-800/80">
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              name="is_headquarters"
+              {% if branch.is_headquarters %}checked{% endif %}
+              class="mt-0.5 rounded text-indigo-600"
+            />
+            <div>
+              <span class="text-xs font-semibold text-slate-900 dark:text-white">{% trans "Designate as headquarters" %}</span>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">{% trans "Serves as the primary operational location of the organization." %}</p>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              name="is_active"
+              {% if branch.is_active %}checked{% endif %}
+              class="mt-0.5 rounded text-indigo-600"
+            />
+            <div>
+              <span class="text-xs font-semibold text-slate-900 dark:text-white">{% trans "Active outlet" %}</span>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">{% trans "Active branches can record sales and receive stock shipments." %}</p>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              name="requires_transfer_authorization"
+              {% if branch.requires_transfer_authorization %}checked{% endif %}
+              class="mt-0.5 rounded text-indigo-600"
+            />
+            <div>
+              <span class="text-xs font-semibold text-slate-900 dark:text-white">{% trans "Require transfer authorization" %}</span>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">{% trans "When enabled, stock transfers to or from this branch require manager approval before dispatch." %}</p>
+            </div>
+          </label>
+        </div>
+
+        {% if can_manage %}
+          <div class="pt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-end gap-3">
+            <button
+              type="submit"
+              class="wh-btn-header bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer neu-btn-raised"
+            >
+              {% trans "Save changes" %}
+            </button>
+          </div>
+        {% endif %}
+      </form>
+    </div>
+
+    <!-- Danger Zone: Delete Branch -->
+    {% if can_manage %}
+      <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-3 border-0">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+          {% trans "Danger Zone" %}
+        </h3>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-rose-200/60 dark:border-rose-900/60">
+          <div>
+            <div class="text-xs font-semibold text-slate-900 dark:text-white">{% trans "Delete this branch" %}</div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">
+              {% if branch.is_headquarters %}
+                {% trans "Headquarters branch cannot be deleted. Designate another branch as headquarters first." %}
+              {% else %}
+                {% trans "Removes this branch outlet. Cannot be undone." %}
+              {% endif %}
+            </p>
+          </div>
+          {% if not branch.is_headquarters %}
+            <form method="post" action="{% url 'warehouses:branch_detail' branch_id=branch.pk %}" onsubmit="return confirm('{% trans "Delete this branch? This action cannot be undone." %}');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="delete_branch">
+              <button
+                type="submit"
+                class="wh-btn-header bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+              >
+                {% trans "Delete branch" %}
+              </button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Modal 1: Assign Dedicated Warehouse -->
+  <div
+    x-show="assignDedicatedModalOpen"
+    x-cloak
+    style="display: none;"
+    class="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+  >
+    <div
+      @click.away="assignDedicatedModalOpen = false"
+      class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl space-y-4"
+    >
+      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
+        <h3 class="text-base font-bold text-[var(--text)]">{% trans "Assign Dedicated Warehouse" %}</h3>
+        <button type="button" @click="assignDedicatedModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer">✕</button>
+      </div>
+
+      <form method="post" action="{% url 'warehouses:branch_detail' branch_id=branch.pk %}" class="space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="assign_dedicated_warehouse">
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
+            {% trans "Select warehouse" %} <span class="text-rose-500">*</span>
+          </label>
+          <select
+            name="warehouse_id"
+            required
+            class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]"
+          >
+            <option value="">{% trans "Choose a facility..." %}</option>
+            {% for wh in available_to_dedicate %}
+              <option value="{{ wh.pk }}">
+                {{ wh.name }} ({{ wh.code|default:"No code" }})
+              </option>
+            {% endfor %}
+          </select>
+          <p class="text-[11px] text-[var(--text-muted)] mt-1.5 leading-relaxed">
+            {% trans "Assigns this warehouse as the dedicated primary 1:1 facility holding register inventory." %}
+          </p>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
+          <button
+            type="button"
+            @click="assignDedicatedModalOpen = false"
+            class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer"
+          >
+            {% trans "Cancel" %}
+          </button>
+          <button
+            type="submit"
+            class="wh-btn-modal bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+          >
+            {% trans "Assign" %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Connect Supply Warehouse -->
+  <div
+    x-show="connectWarehouseModalOpen"
+    x-cloak
+    style="display: none;"
+    class="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+  >
+    <div
+      @click.away="connectWarehouseModalOpen = false"
+      class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl space-y-4"
+    >
+      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
+        <h3 class="text-base font-bold text-[var(--text)]">{% trans "Connect Supply Warehouse" %}</h3>
+        <button type="button" @click="connectWarehouseModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer">✕</button>
+      </div>
+
+      <form method="post" action="{% url 'warehouses:branch_detail' branch_id=branch.pk %}" class="space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="link_warehouse">
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
+            {% trans "Select warehouse" %} <span class="text-rose-500">*</span>
+          </label>
+          <select
+            name="warehouse_id"
+            required
+            class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]"
+          >
+            <option value="">{% trans "Choose a facility..." %}</option>
+            {% for wh in available_to_link %}
+              <option value="{{ wh.pk }}">
+                {{ wh.name }} ({{ wh.code|default:"No code" }})
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-[var(--border)]/60">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" name="is_storage_synced" class="rounded text-cyan-600" />
+            <span class="text-xs font-medium text-[var(--text)]">{% trans "Synchronize inventory pool" %}</span>
+          </label>
+
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" name="is_default" class="rounded text-cyan-600" />
+            <span class="text-xs font-medium text-[var(--text)]">{% trans "Default replenishment source" %}</span>
+          </label>
+
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" name="can_replenish" checked class="rounded text-cyan-600" />
+            <span class="text-xs font-medium text-[var(--text)]">{% trans "Can replenish to this branch" %}</span>
+          </label>
+
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" name="can_sell" checked class="rounded text-cyan-600" />
+            <span class="text-xs font-medium text-[var(--text)]">{% trans "Can sell from this warehouse" %}</span>
+          </label>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
+            {% trans "Priority" %}
+          </label>
+          <input
+            type="number"
+            name="priority"
+            value="1"
+            min="1"
+            class="w-24 px-3 py-1.5 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]"
+          />
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
+          <button
+            type="button"
+            @click="connectWarehouseModalOpen = false"
+            class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer"
+          >
+            {% trans "Cancel" %}
+          </button>
+          <button
+            type="submit"
+            class="wh-btn-modal bg-cyan-600 text-white hover:bg-cyan-700 cursor-pointer"
+          >
+            {% trans "Connect" %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

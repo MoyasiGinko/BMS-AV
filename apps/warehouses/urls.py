@@ -11,6 +11,7 @@ urlpatterns = [
     path("dashboard/", views.warehouse_dashboard_view, name="dashboard_alias"),
     path("facilities/", views.warehouse_list_view, name="list"),
     path("branches/", views.branch_list_view, name="branch_list"),
+    path("branches/<int:branch_id>/", views.branch_detail_view, name="branch_detail"),
     path("locations/", views.location_list_view, name="location_list"),
     path("routes/", views.supply_route_list_view, name="route_list"),
     path("stocking/", views.stock_intake_list_view, name="stock_intake_list"),
