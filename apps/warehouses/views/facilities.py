@@ -738,8 +738,6 @@ def _calculate_warehouse_overview_metrics(
     org: Organization,
     warehouse: Warehouse,
     locations: Any,
-    transfers_in: Any,
-    transfers_out: Any,
     stock_requests: Any,
     operational_branch: Any,
     synchronized_branches: Any,
@@ -776,6 +774,8 @@ def _calculate_warehouse_overview_metrics(
         | Q(custom_storage_type__isnull=True, storage_type="internal_use")
     ).count()
 
+    transfers_in_count = StockTransfer.all_tenants.filter(destination_warehouse=warehouse).count()
+    transfers_out_count = StockTransfer.all_tenants.filter(source_warehouse=warehouse).count()
     transfers_completed_count = StockTransfer.all_tenants.filter(
         Q(source_warehouse=warehouse) | Q(destination_warehouse=warehouse),
         status=TransferStatus.COMPLETED,
@@ -805,8 +805,8 @@ def _calculate_warehouse_overview_metrics(
         "internal_bins_count": internal_bins_count,
         "internal_rate": internal_rate,
         "empty_rate": empty_rate,
-        "transfers_in_count": transfers_in.count(),
-        "transfers_out_count": transfers_out.count(),
+        "transfers_in_count": transfers_in_count,
+        "transfers_out_count": transfers_out_count,
         "pending_requests_count": stock_requests.count(),
         "transfers_completed_count": transfers_completed_count,
         "transfers_in_transit_count": transfers_in_transit_count,
@@ -905,17 +905,16 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
     available_warehouses = Warehouse.all_tenants.filter(
         organization=org, is_active=True
     ).exclude(pk=warehouse.pk)
-    stock_levels = inventory_selectors.list_stock_levels(
+    base_stock_levels = inventory_selectors.list_stock_levels(
         organization=org, warehouse=warehouse
-    )[:100]
+    )
+    top_stock_items = base_stock_levels.order_by("-on_hand")[:5]
+    stock_levels = base_stock_levels[:100]
 
-    top_stock_items = stock_levels.order_by("-on_hand")[:5]
     overview_metrics = _calculate_warehouse_overview_metrics(
         org=org,
         warehouse=warehouse,
         locations=locations,
-        transfers_in=transfers_in,
-        transfers_out=transfers_out,
         stock_requests=stock_requests,
         operational_branch=operational_branch,
         synchronized_branches=synchronized_branches,
