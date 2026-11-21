@@ -1921,6 +1921,98 @@ html[data-theme="spatial"],
   background-color: #1E293B !important;
 }
 
+/* Warehouse Storage View Mode Segmented Capsule across all themes */
+.wh-view-mode-capsule,
+[data-theme="fast"] .wh-view-mode-capsule {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  background-color: #F1F5F9 !important;
+  border: 1px solid #E2E8F0 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  border-radius: 0.75rem !important;
+  padding: 3px !important;
+}
+
+[data-theme="dark"] .wh-view-mode-capsule {
+  background-color: #0F172A !important;
+  border: 1px solid #1E2D4A !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3) !important;
+  border-radius: 0.75rem !important;
+  padding: 3px !important;
+}
+
+[data-theme="spatial"] .wh-view-mode-capsule {
+  background-color: rgba(255, 255, 255, 0.7) !important;
+  backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(226, 232, 240, 0.8) !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04) !important;
+  border-radius: 0.75rem !important;
+  padding: 3px !important;
+}
+
+[data-theme="neumorphic"] .wh-view-mode-capsule {
+  background-color: var(--neu-surface) !important;
+  box-shadow: inset 2px 2px 4px var(--neu-shadow-dark), inset -2px -2px 3px var(--neu-shadow-light) !important;
+  border: none !important;
+  border-radius: 0.75rem !important;
+  padding: 3px !important;
+}
+
+/* Highlighted Active View Mode Button across all themes */
+.wh-view-mode-capsule button.wh-toggle-active,
+[data-theme="fast"] .wh-view-mode-capsule button.wh-toggle-active,
+[data-theme="dark"] .wh-view-mode-capsule button.wh-toggle-active,
+[data-theme="spatial"] .wh-view-mode-capsule button.wh-toggle-active,
+[data-theme="neumorphic"] .wh-view-mode-capsule button.wh-toggle-active {
+  background-color: #0891B2 !important; /* cyan-600 */
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  border-radius: 0.55rem !important;
+  border: none !important;
+  box-shadow: 0 2px 6px rgba(8, 145, 178, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  transform: none !important;
+}
+
+.wh-view-mode-capsule button.wh-toggle-active svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+/* Inactive View Mode Button (Clean, Non-grayed, Legible) */
+.wh-view-mode-capsule button.wh-toggle-inactive,
+[data-theme="fast"] .wh-view-mode-capsule button.wh-toggle-inactive,
+[data-theme="spatial"] .wh-view-mode-capsule button.wh-toggle-inactive,
+[data-theme="neumorphic"] .wh-view-mode-capsule button.wh-toggle-inactive {
+  background: transparent !important;
+  color: #475569 !important;
+  font-weight: 500 !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0.55rem !important;
+  transform: none !important;
+}
+
+[data-theme="dark"] .wh-view-mode-capsule button.wh-toggle-inactive {
+  background: transparent !important;
+  color: #94A3B8 !important;
+  font-weight: 500 !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0.55rem !important;
+  transform: none !important;
+}
+
+.wh-view-mode-capsule button.wh-toggle-inactive:hover {
+  color: #0F172A !important;
+  background-color: rgba(0, 0, 0, 0.05) !important;
+}
+
+[data-theme="dark"] .wh-view-mode-capsule button.wh-toggle-inactive:hover {
+  color: #FFFFFF !important;
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
 /* Symmetrical Standardized Button Sizing across Warehouse Detail */
 .wh-btn-header,
 [data-theme="neumorphic"] .wh-btn-header,
@@ -2261,23 +2353,23 @@ html[data-theme="spatial"],
 }
 
 /* Tactile Neumorphic Buttons on Vibrant Cards */
-[data-theme="neumorphic"] .wh-vibrant-card button,
-[data-theme="neumorphic"] [class*="wh-tint-"] button,
+[data-theme="neumorphic"] .wh-vibrant-card button:not(.wh-view-mode-capsule button):not(.wh-toggle-inactive):not(.wh-toggle-active),
+[data-theme="neumorphic"] [class*="wh-tint-"] button:not(.wh-view-mode-capsule button):not(.wh-toggle-inactive):not(.wh-toggle-active),
 [data-theme="neumorphic"] .wh-vibrant-card a[class*="rounded"] {
   box-shadow: 2px 2px 6px rgba(0, 0, 0, 0.25), inset 1px 1px 1.5px rgba(255, 255, 255, 0.25) !important;
   transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease, background-color 120ms ease !important;
 }
 
-[data-theme="neumorphic"] .wh-vibrant-card button:hover,
-[data-theme="neumorphic"] [class*="wh-tint-"] button:hover,
+[data-theme="neumorphic"] .wh-vibrant-card button:not(.wh-view-mode-capsule button):not(.wh-toggle-inactive):not(.wh-toggle-active):hover,
+[data-theme="neumorphic"] [class*="wh-tint-"] button:not(.wh-view-mode-capsule button):not(.wh-toggle-inactive):not(.wh-toggle-active):hover,
 [data-theme="neumorphic"] .wh-vibrant-card a[class*="rounded"]:hover {
   transform: translateY(-1px) !important;
   box-shadow: 0 4px 9px rgba(0, 0, 0, 0.35), inset 1px 1px 1.5px rgba(255, 255, 255, 0.4) !important;
   filter: brightness(1.1) !important;
 }
 
-[data-theme="neumorphic"] .wh-vibrant-card button:active,
-[data-theme="neumorphic"] [class*="wh-tint-"] button:active,
+[data-theme="neumorphic"] .wh-vibrant-card button:not(.wh-view-mode-capsule button):not(.wh-toggle-inactive):not(.wh-toggle-active):active,
+[data-theme="neumorphic"] [class*="wh-tint-"] button:not(.wh-view-mode-capsule button):not(.wh-toggle-inactive):not(.wh-toggle-active):active,
 [data-theme="neumorphic"] .wh-vibrant-card a[class*="rounded"]:active {
   box-shadow: inset 2px 2px 5px rgba(0, 0, 0, 0.38), inset -1px -1px 2px rgba(255, 255, 255, 0.15) !important;
   transform: translateY(1px) !important;

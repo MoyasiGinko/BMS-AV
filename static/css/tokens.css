@@ -477,5 +477,39 @@ body.overflow-hidden {
   font-weight: 700 !important;
 }
 
+/* Warehouse Storage View Mode Segmented Capsule */
+.wh-view-mode-capsule {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+  border-radius: 0.75rem !important;
+  padding: 3px !important;
+  background-color: var(--surface-2, #f1f5f9) !important;
+  border: 1px solid var(--border, #e2e8f0) !important;
+}
+
+.wh-view-mode-capsule button.wh-toggle-active {
+  background-color: #0891B2 !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  border-radius: 0.55rem !important;
+  border: none !important;
+  box-shadow: 0 1px 3px rgba(8, 145, 178, 0.35) !important;
+}
+
+.wh-view-mode-capsule button.wh-toggle-active svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+
+.wh-view-mode-capsule button.wh-toggle-inactive {
+  background: transparent !important;
+  color: var(--text-muted, #64748b) !important;
+  font-weight: 500 !important;
+  border-radius: 0.55rem !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
 
 

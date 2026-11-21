@@ -533,13 +533,13 @@
         </div>
 
         <div class="flex items-center gap-2.5">
-          <!-- View mode toggle pills -->
-          <div class="inline-flex items-center p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-700/60 text-xs font-semibold">
+          <!-- View mode toggle capsule -->
+          <div class="wh-view-mode-capsule inline-flex items-center text-xs font-semibold">
             <button
               type="button"
               @click="binViewMode = 'tree'"
-              :class="binViewMode === 'tree' ? 'bg-white dark:bg-slate-800 text-cyan-700 dark:text-cyan-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
-              class="px-2.5 py-1 rounded-md transition cursor-pointer inline-flex items-center gap-1.5"
+              :class="binViewMode === 'tree' ? 'wh-toggle-active bg-cyan-600 text-white font-bold shadow-xs' : 'wh-toggle-inactive text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'"
+              class="px-3 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
               {% trans "Hierarchy Tree" %}
@@ -547,24 +547,13 @@
             <button
               type="button"
               @click="binViewMode = 'table'"
-              :class="binViewMode === 'table' ? 'bg-white dark:bg-slate-800 text-cyan-700 dark:text-cyan-300 font-bold shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
-              class="px-2.5 py-1 rounded-md transition cursor-pointer inline-flex items-center gap-1.5"
+              :class="binViewMode === 'table' ? 'wh-toggle-active bg-cyan-600 text-white font-bold shadow-xs' : 'wh-toggle-inactive text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'"
+              class="px-3 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
               {% trans "Flat Table" %}
             </button>
           </div>
-
-          {% if can_manage %}
-            <button
-              type="button"
-              @click="openAddLocation()"
-              class="wh-btn-section bg-cyan-600 text-white hover:bg-cyan-700 transition cursor-pointer inline-flex items-center gap-1"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-              {% trans "Bin" %}
-            </button>
-          {% endif %}
         </div>
       </div>
 
