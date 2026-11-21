@@ -218,9 +218,6 @@
         >
           <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
           {% trans "Storage" %}
-          <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-[var(--surface-3)] text-[var(--text-subtle)] font-mono font-medium">
-            {{ locations.count }} {% trans "bins" %}
-          </span>
         </button>
 
         <button
@@ -241,11 +238,6 @@
         >
           <svg class="w-4 h-4 text-cyan-600 dark:text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>
           {% trans "Transfers & Requests" %}
-          {% if stock_requests %}
-            <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-sky-50 text-sky-800 border-0 dark:bg-sky-950/60 dark:text-sky-300 font-bold font-mono">
-              {{ stock_requests.count }}
-            </span>
-          {% endif %}
         </button>
 
         <button
