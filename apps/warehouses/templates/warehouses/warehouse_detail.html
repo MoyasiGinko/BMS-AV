@@ -230,14 +230,7 @@
           class="h-9 px-4 rounded-xl transition-all inline-flex items-center gap-2 whitespace-nowrap cursor-pointer text-xs"
         >
           <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
-          {% trans "Branch Relationships" %}
-          <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-[var(--surface-3)] text-[var(--text-subtle)] font-mono font-medium">
-            {% if warehouse.is_primary %}
-              {% if operational_branch %}1{% else %}0{% endif %} op &bull; {{ linked_branches|length }} link
-            {% else %}
-              {% if operational_branch %}1{% else %}0{% endif %} op &bull; {{ synchronized_branches|length }} sync &bull; {{ linked_branches|length }} link
-            {% endif %}
-          </span>
+          {% trans "Branch" %}
         </button>
 
         <button
@@ -683,7 +676,7 @@
             @click="setTab('relationships')"
             class="py-2 px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition cursor-pointer text-center"
           >
-            {% trans "Branch Network" %} &rarr;
+            {% trans "Branch" %} &rarr;
           </button>
           <button
             type="button"
