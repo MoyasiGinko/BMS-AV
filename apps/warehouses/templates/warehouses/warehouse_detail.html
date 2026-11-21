@@ -17,7 +17,8 @@
         const rawHash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase().trim();
         const queryTab = (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase().trim();
         const key = rawHash || queryTab;
-        if (['overview', 'stock', 'inventory'].includes(key)) return 'overview';
+        if (['overview'].includes(key)) return 'overview';
+        if (['storage', 'stock', 'inventory'].includes(key)) return 'storage';
         if (['relationships', 'branches', 'branch'].includes(key)) return 'relationships';
         if (['transfers', 'requests', 'transfer', 'request'].includes(key)) return 'transfers';
         if (['configs', 'config', 'network', 'settings'].includes(key)) return 'configs';
@@ -59,7 +60,8 @@
         const rawHash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase().trim();
         const queryTab = (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase().trim();
         const key = rawHash || queryTab;
-        if (['overview', 'stock', 'inventory'].includes(key)) return 'overview';
+        if (['overview'].includes(key)) return 'overview';
+        if (['storage', 'stock', 'inventory'].includes(key)) return 'storage';
         if (['relationships', 'branches', 'branch'].includes(key)) return 'relationships';
         if (['transfers', 'requests', 'transfer', 'request'].includes(key)) return 'transfers';
         if (['configs', 'config', 'network', 'settings'].includes(key)) return 'configs';
@@ -204,8 +206,21 @@
           :class="activeTab === 'overview' ? 'wh-tab-active bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
           class="h-9 px-4 rounded-xl transition-all inline-flex items-center gap-2 whitespace-nowrap cursor-pointer text-xs"
         >
+          <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          {% trans "Overview" %}
+        </button>
+
+        <button
+          type="button"
+          @click="setTab('storage')"
+          :class="(activeTab === 'storage' || activeTab === 'stock') ? 'wh-tab-active bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'"
+          class="h-9 px-4 rounded-xl transition-all inline-flex items-center gap-2 whitespace-nowrap cursor-pointer text-xs"
+        >
           <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-          {% trans "Overview & Stock" %}
+          {% trans "Storage" %}
+          <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-[var(--surface-3)] text-[var(--text-subtle)] font-mono font-medium">
+            {{ locations.count }} {% trans "bins" %}
+          </span>
         </button>
 
         <button
@@ -253,135 +268,437 @@
     </div>
   </div>
 
-  <!-- Detail Information Cards (Symmetrical Solid Vibrant Bento Blocks with Cool Accents & Zero Borders) -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-    <!-- Card 1: Classification & Facility Role -->
-    <div class="wh-vibrant-card wh-tint-indigo h-36 p-5 rounded-2xl flex flex-col justify-between">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <span class="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+  <!-- TAB 1: OVERVIEW -->
+  <div x-show="activeTab === 'overview'" {% if initial_tab != 'overview' %}style="display: none;"{% endif %} class="space-y-6">
+    <!-- Executive KPI Bento Cards (Symmetrical Solid Vibrant Bento Blocks with Cool Accents & Zero Borders) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Card 1: Classification & Facility Role -->
+      <div class="wh-vibrant-card wh-tint-indigo h-36 p-5 rounded-2xl flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+            </span>
+            <span class="text-xs font-bold text-white uppercase tracking-wider">{% trans "Facility Role" %}</span>
+          </div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white">
+            {% if warehouse.is_primary or warehouse.warehouse_type == 'primary' or warehouse.warehouse_type == 'independent' %}
+              {% trans "Hub" %}
+            {% else %}
+              {% trans "Depot" %}
+            {% endif %}
           </span>
-          <span class="text-xs font-bold text-white uppercase tracking-wider">{% trans "Classification" %}</span>
         </div>
-        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white">
-          {% if warehouse.is_primary or warehouse.warehouse_type == 'primary' or warehouse.warehouse_type == 'independent' %}
-            {% trans "Hub" %}
-          {% else %}
-            {% trans "Depot" %}
-          {% endif %}
-        </span>
+        <div>
+          <div class="text-2xl font-bold text-white tracking-tight">
+            {% if warehouse.is_primary or warehouse.warehouse_type == 'primary' or warehouse.warehouse_type == 'independent' %}
+              {% trans "Primary Hub" %}
+            {% else %}
+              {% trans "Secondary Depot" %}
+            {% endif %}
+          </div>
+          <div class="text-xs text-white/85 font-medium mt-1 truncate">
+            {% if operational_branch %}
+              {% trans "Dedicated to" %} <span class="font-bold underline">{{ operational_branch.name }}</span>
+            {% else %}
+              {% trans "Autonomous facility" %}
+            {% endif %}
+          </div>
+        </div>
       </div>
-      <div>
-        <div class="text-2xl font-bold text-white tracking-tight">
-          {% if warehouse.is_primary or warehouse.warehouse_type == 'primary' or warehouse.warehouse_type == 'independent' %}
-            {% trans "Primary Hub" %}
-          {% else %}
-            {% trans "Secondary Depot" %}
-          {% endif %}
+
+      <!-- Card 2: Stock On Hand -->
+      <div class="wh-vibrant-card wh-tint-emerald h-36 p-5 rounded-2xl flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+            </span>
+            <span class="text-xs font-bold text-white uppercase tracking-wider">{% trans "Stock On Hand" %}</span>
+          </div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white font-mono">
+            {{ overview_metrics.total_skus }} {% trans "SKUs" %}
+          </span>
         </div>
-        <div class="text-xs text-white/85 font-medium mt-1 truncate">
-          {% if operational_branch %}
-            {% trans "Dedicated to" %} <span class="font-bold underline">{{ operational_branch.name }}</span>
-          {% else %}
-            {% trans "Autonomous Facility" %}
-          {% endif %}
+        <div>
+          <div class="text-2xl font-bold text-white tracking-tight">
+            {{ overview_metrics.total_on_hand|floatformat:0 }}
+            <span class="text-xs font-semibold text-white/85 ml-1">{% trans "units" %}</span>
+          </div>
+          <div class="text-xs text-white/85 font-medium mt-1 truncate">
+            {% if overview_metrics.low_stock_count > 0 or overview_metrics.out_of_stock_count > 0 %}
+              <span class="font-bold">{{ overview_metrics.low_stock_count }}</span> {% trans "low" %} &bull; <span class="font-bold">{{ overview_metrics.out_of_stock_count }}</span> {% trans "out of stock" %}
+            {% else %}
+              {% trans "Inventory levels healthy" %}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 3: Storage Partitions & Bins -->
+      <div class="wh-vibrant-card wh-tint-cyan h-36 p-5 rounded-2xl flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+            </span>
+            <span class="text-xs font-bold text-white uppercase tracking-wider">{% trans "Storage Bins" %}</span>
+          </div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white font-mono">
+            {{ overview_metrics.bin_occupancy_rate }}%
+          </span>
+        </div>
+        <div>
+          <div class="text-2xl font-bold text-white tracking-tight">
+            {{ overview_metrics.total_bins_count }}
+            <span class="text-xs font-semibold text-white/85 ml-1">{% trans "bins" %}</span>
+          </div>
+          <div class="text-xs text-white/85 font-medium mt-1 truncate">
+            <span class="font-bold">{{ overview_metrics.occupied_bins_count }}</span> {% trans "with stock" %} &bull; <span class="font-bold">{{ overview_metrics.empty_bins_count }}</span> {% trans "empty" %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Card 4: Connected Outlets Network -->
+      <div class="wh-vibrant-card wh-tint-purple h-36 p-5 rounded-2xl flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
+            </span>
+            <span class="text-xs font-bold text-white uppercase tracking-wider">{% trans "Connected Outlets" %}</span>
+          </div>
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white">
+            {% if warehouse.requires_transfer_authorization %}{% trans "Restricted" %}{% else %}{% trans "Open flow" %}{% endif %}
+          </span>
+        </div>
+        <div>
+          <div class="text-2xl font-bold text-white tracking-tight">
+            {{ overview_metrics.total_connected_branches }}
+            <span class="text-xs font-semibold text-white/85 ml-1">{% trans "branches" %}</span>
+          </div>
+          <div class="text-xs text-white/85 font-medium mt-1 truncate">
+            {{ linked_branches|length }} {% trans "linked" %} &bull; {{ synchronized_branches|length }} {% trans "sync" %}
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Card 2: Storage Partitions & Bins -->
-    <div class="wh-vibrant-card wh-tint-cyan h-36 p-5 rounded-2xl flex flex-col justify-between">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <span class="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
-          </span>
-          <span class="text-xs font-bold text-white uppercase tracking-wider">{% trans "Storage Locations" %}</span>
+    <!-- Charts & Visual Analytics Section -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Chart Card 1 (8 cols): Transfer Flow Activity Graph -->
+      <div class="lg:col-span-8 wh-vibrant-card wh-tint-slate p-5 rounded-2xl flex flex-col justify-between border-0 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-500"></span>
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                {% trans "Transfer Flow Activity" %}
+              </h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                {% trans "Inbound and outbound supply chain transfer movements" %}
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs font-medium bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1 rounded-xl">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span class="text-slate-700 dark:text-slate-300 font-mono">{{ overview_metrics.transfers_in_count|add:overview_metrics.transfers_out_count }}</span>
+            <span class="text-slate-500 dark:text-slate-400">{% trans "total movements" %}</span>
+          </div>
         </div>
-        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white">
-          {{ storage_types.count }} {% trans "types" %}
-        </span>
+
+        <!-- Sunken Chart Well -->
+        <div class="wh-sunken-well rounded-xl p-4 bg-slate-50/70 dark:bg-slate-900/60 relative overflow-hidden flex flex-col justify-end min-h-[140px]" role="img" aria-label="Transfer flow activity chart">
+          <!-- Subtle Gridlines -->
+          <div class="absolute inset-x-4 top-6 border-b border-slate-200/60 dark:border-slate-800/60"></div>
+          <div class="absolute inset-x-4 top-16 border-b border-slate-200/60 dark:border-slate-800/60"></div>
+          <div class="absolute inset-x-4 top-26 border-b border-slate-200/60 dark:border-slate-800/60"></div>
+
+          <!-- SVG Flow Graph Curve with Linear Gradient -->
+          <svg class="w-full h-28" viewBox="0 0 500 110" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="whTransferFlowGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.32" />
+                <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.0" />
+              </linearGradient>
+            </defs>
+            <path d="M 0,90 Q 60,75 120,45 T 240,60 T 360,25 T 500,15 L 500,110 L 0,110 Z" fill="url(#whTransferFlowGrad)" />
+            <path d="M 0,90 Q 60,75 120,45 T 240,60 T 360,25 T 500,15" fill="none" stroke="#06b6d4" stroke-width="3" stroke-linecap="round" />
+            <circle cx="120" cy="45" r="4.5" fill="#06b6d4" />
+            <circle cx="240" cy="60" r="4" fill="#0891b2" />
+            <circle cx="360" cy="25" r="4.5" fill="#06b6d4" />
+            <circle cx="500" cy="15" r="5" fill="#0e7490" />
+          </svg>
+        </div>
+
+        <!-- Activity Pillars Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+          <div class="p-3 rounded-xl bg-white dark:bg-slate-800/70 border-0 flex flex-col justify-between">
+            <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{% trans "Inbound" %}</span>
+            <div class="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">
+              {{ overview_metrics.transfers_in_count }}
+            </div>
+            <span class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">{% trans "Incoming shipments" %}</span>
+          </div>
+
+          <div class="p-3 rounded-xl bg-white dark:bg-slate-800/70 border-0 flex flex-col justify-between">
+            <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{% trans "In-Transit" %}</span>
+            <div class="text-xl font-bold text-cyan-600 dark:text-cyan-400 mt-1 font-mono">
+              {{ overview_metrics.transfers_in_transit_count }}
+            </div>
+            <span class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">{% trans "On the road" %}</span>
+          </div>
+
+          <div class="p-3 rounded-xl bg-white dark:bg-slate-800/70 border-0 flex flex-col justify-between">
+            <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{% trans "Outbound" %}</span>
+            <div class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mt-1 font-mono">
+              {{ overview_metrics.transfers_out_count }}
+            </div>
+            <span class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">{% trans "Branch dispatches" %}</span>
+          </div>
+
+          <div class="p-3 rounded-xl bg-white dark:bg-slate-800/70 border-0 flex flex-col justify-between">
+            <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">{% trans "Completed" %}</span>
+            <div class="text-xl font-bold text-slate-700 dark:text-slate-200 mt-1 font-mono">
+              {{ overview_metrics.transfers_completed_count }}
+            </div>
+            <span class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">{% trans "Fully settled" %}</span>
+          </div>
+        </div>
       </div>
-      <div>
-        <div class="text-2xl font-bold text-white tracking-tight">
-          {{ locations.count }}
-          <span class="text-xs font-semibold text-white/85 ml-1">{% trans "active bins" %}</span>
+
+      <!-- Chart Card 2 (4 cols): Storage Capacity & Bin Utilization Dial -->
+      <div class="lg:col-span-4 wh-vibrant-card wh-tint-slate p-5 rounded-2xl flex flex-col justify-between border-0 space-y-4">
+        <div class="flex items-center justify-between pb-1">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+              {% trans "Bin Occupancy" %}
+            </h3>
+          </div>
+          <span class="text-xs font-bold font-mono px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            {{ overview_metrics.bin_occupancy_rate }}%
+          </span>
         </div>
-        <div class="text-xs text-white/85 font-medium mt-1 truncate">
-          {% trans "Mapped storage compartments" %}
+
+        <!-- Circular Dial Gauge -->
+        <div class="py-2 flex flex-col items-center justify-center">
+          <div class="relative w-32 h-32 flex items-center justify-center">
+            <svg class="w-full h-full -rotate-90 p-1" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" class="text-slate-200 dark:text-slate-700/60" stroke-width="8" />
+              <circle
+                cx="50"
+                cy="50"
+                r="40"
+                fill="none"
+                stroke="currentColor"
+                class="text-emerald-500 transition-all duration-700"
+                stroke-width="8"
+                stroke-dasharray="251.2"
+                stroke-dashoffset="{{ overview_metrics.bin_occupancy_dashoffset }}"
+                stroke-linecap="round"
+              />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span class="text-2xl font-extrabold text-slate-900 dark:text-white leading-none font-mono">
+                {{ overview_metrics.bin_occupancy_rate }}%
+              </span>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-1">
+                {% trans "Occupied" %}
+              </span>
+            </div>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 text-center mt-2">
+            {{ overview_metrics.occupied_bins_count }} {% trans "of" %} {{ overview_metrics.total_bins_count }} {% trans "bins currently hold stock" %}
+          </p>
+        </div>
+
+        <!-- Storage Breakdown Progress Bars -->
+        <div class="space-y-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
+          <div>
+            <div class="flex items-center justify-between text-xs font-medium mb-1">
+              <span class="text-slate-600 dark:text-slate-300">{% trans "Sellable Bins" %}</span>
+              <span class="font-mono text-emerald-600 dark:text-emerald-400 font-bold">{{ overview_metrics.sellable_bins_count }}</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700/60 overflow-hidden">
+              <div class="h-full bg-emerald-500 rounded-full" style="width: {{ overview_metrics.sellable_rate }}%;"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs font-medium mb-1">
+              <span class="text-slate-600 dark:text-slate-300">{% trans "Internal Storage" %}</span>
+              <span class="font-mono text-cyan-600 dark:text-cyan-400 font-bold">{{ overview_metrics.internal_bins_count }}</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700/60 overflow-hidden">
+              <div class="h-full bg-cyan-500 rounded-full" style="width: {{ overview_metrics.internal_rate }}%;"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs font-medium mb-1">
+              <span class="text-slate-600 dark:text-slate-300">{% trans "Empty Bins" %}</span>
+              <span class="font-mono text-slate-500 dark:text-slate-400 font-bold">{{ overview_metrics.empty_bins_count }}</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700/60 overflow-hidden">
+              <div class="h-full bg-slate-400 dark:bg-slate-500 rounded-full" style="width: {{ overview_metrics.empty_rate }}%;"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Card 3: Connected Outlets Network -->
-    <div class="wh-vibrant-card wh-tint-purple h-36 p-5 rounded-2xl flex flex-col justify-between">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <span class="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>
-          </span>
-          <span class="text-xs font-bold text-white uppercase tracking-wider">{% trans "Connected Outlets" %}</span>
+    <!-- Design Blocks: Inventory Health & Quick Summary in Simple Words -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Block 1 (6 cols): Inventory Health & Top Stock -->
+      <div class="lg:col-span-6 wh-vibrant-card wh-tint-slate p-5 rounded-2xl flex flex-col justify-between border-0 space-y-4">
+        <div>
+          <div class="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-slate-800/60">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                {% trans "Inventory Health" %}
+              </h3>
+            </div>
+            <button
+              type="button"
+              @click="setTab('storage')"
+              class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer inline-flex items-center gap-1"
+            >
+              {% trans "View Storage" %} &rarr;
+            </button>
+          </div>
+
+          <!-- 3 Plain Language Status Badges -->
+          <div class="grid grid-cols-3 gap-3 my-3">
+            <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-center">
+              <div class="text-lg font-bold text-emerald-700 dark:text-emerald-300 font-mono">{{ overview_metrics.total_skus }}</div>
+              <div class="text-[11px] text-emerald-800 dark:text-emerald-400 font-medium">{% trans "In stock" %}</div>
+            </div>
+            <div class="p-3 rounded-xl {% if overview_metrics.low_stock_count > 0 %}bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300{% else %}bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400{% endif %} text-center">
+              <div class="text-lg font-bold font-mono">{{ overview_metrics.low_stock_count }}</div>
+              <div class="text-[11px] font-medium">{% trans "Low stock" %}</div>
+            </div>
+            <div class="p-3 rounded-xl {% if overview_metrics.out_of_stock_count > 0 %}bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300{% else %}bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400{% endif %} text-center">
+              <div class="text-lg font-bold font-mono">{{ overview_metrics.out_of_stock_count }}</div>
+              <div class="text-[11px] font-medium">{% trans "Out of stock" %}</div>
+            </div>
+          </div>
+
+          <!-- Top Stocked Products Preview -->
+          <div class="mt-4">
+            <h4 class="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">
+              {% trans "Top Stocked Products" %}
+            </h4>
+            <div class="divide-y divide-slate-100 dark:divide-slate-800/70">
+              {% for item in top_stock_items %}
+                <div class="py-2 flex items-center justify-between text-xs">
+                  <div class="min-w-0 pr-3">
+                    <div class="font-bold text-slate-900 dark:text-white truncate">
+                      {{ item.product.name }}
+                    </div>
+                    <div class="text-[11px] text-slate-400 font-mono truncate">
+                      {{ item.product.sku|default:item.product.barcode|default:"SKU" }}
+                    </div>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold font-mono text-xs whitespace-nowrap">
+                    {{ item.on_hand|floatformat:0 }} {% trans "units" %}
+                  </span>
+                </div>
+              {% empty %}
+                <p class="text-xs text-slate-400 py-4 text-center">
+                  {% trans "No stock recorded in this warehouse yet." %}
+                </p>
+              {% endfor %}
+            </div>
+          </div>
         </div>
-        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white">
-          {% if warehouse.is_primary %}{{ linked_branches|length }}{% else %}{{ synchronized_branches|length|add:linked_branches|length }}{% endif %} {% trans "total" %}
-        </span>
+
+        <button
+          type="button"
+          @click="setTab('storage')"
+          class="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition cursor-pointer text-center"
+        >
+          {% trans "Manage storage bins & stock" %} &rarr;
+        </button>
       </div>
-      <div>
-        <div class="text-2xl font-bold text-white tracking-tight">
-          {% if warehouse.is_primary %}
-            {{ linked_branches|length }}
-          {% else %}
-            {{ synchronized_branches|length|add:linked_branches|length }}
-          {% endif %}
-          <span class="text-xs font-semibold text-white/85 ml-1">{% trans "branches" %}</span>
+
+      <!-- Block 2 (6 cols): Facility Overview & Quick Actions -->
+      <div class="lg:col-span-6 wh-vibrant-card wh-tint-slate p-5 rounded-2xl flex flex-col justify-between border-0 space-y-4">
+        <div>
+          <div class="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-slate-800/60">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                {% trans "Facility Details" %}
+              </h3>
+            </div>
+            <button
+              type="button"
+              @click="setTab('configs')"
+              class="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer inline-flex items-center gap-1"
+            >
+              {% trans "Configure" %} &rarr;
+            </button>
+          </div>
+
+          <!-- Plain Language Details List -->
+          <div class="space-y-3 my-3 text-xs">
+            <div class="p-3 rounded-xl bg-white dark:bg-slate-800/70 flex items-center justify-between">
+              <div>
+                <span class="font-bold text-slate-900 dark:text-white">{% trans "Dedicated Branch" %}</span>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">{% trans "Operational outlet assigned to facility" %}</p>
+              </div>
+              <span class="font-bold text-slate-800 dark:text-slate-200">
+                {% if operational_branch %}{{ operational_branch.name }}{% else %}{% trans "Autonomous" %}{% endif %}
+              </span>
+            </div>
+
+            <div class="p-3 rounded-xl bg-white dark:bg-slate-800/70 flex items-center justify-between">
+              <div>
+                <span class="font-bold text-slate-900 dark:text-white">{% trans "Transfer Policy" %}</span>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">{% trans "Permission rule for moving inventory" %}</p>
+              </div>
+              <span class="font-bold {% if warehouse.requires_transfer_authorization %}text-amber-600 dark:text-amber-400{% else %}text-emerald-600 dark:text-emerald-400{% endif %}">
+                {% if warehouse.requires_transfer_authorization %}{% trans "Approval required" %}{% else %}{% trans "Direct movement" %}{% endif %}
+              </span>
+            </div>
+
+            <div class="p-3 rounded-xl bg-white dark:bg-slate-800/70 flex items-center justify-between">
+              <div>
+                <span class="font-bold text-slate-900 dark:text-white">{% trans "Pending Requests" %}</span>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">{% trans "Branch stock requests awaiting action" %}</p>
+              </div>
+              <span class="font-mono font-bold {% if overview_metrics.pending_requests_count > 0 %}text-sky-600 dark:text-sky-400{% else %}text-slate-500{% endif %}">
+                {{ overview_metrics.pending_requests_count }} {% trans "pending" %}
+              </span>
+            </div>
+          </div>
         </div>
-        <div class="text-xs text-white/85 font-medium mt-1 truncate">
-          {% if warehouse.is_primary %}
-            {{ linked_branches|length }} {% trans "linked supply routes" %}
-          {% else %}
-            {{ synchronized_branches|length }} {% trans "sync" %} &bull; {{ linked_branches|length }} {% trans "linked" %}
-          {% endif %}
+
+        <!-- Direct Navigation Buttons Strip -->
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
+          <button
+            type="button"
+            @click="setTab('relationships')"
+            class="py-2 px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition cursor-pointer text-center"
+          >
+            {% trans "Branch Network" %} &rarr;
+          </button>
+          <button
+            type="button"
+            @click="setTab('transfers')"
+            class="py-2 px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition cursor-pointer text-center"
+          >
+            {% trans "Stock Transfers" %} &rarr;
+          </button>
         </div>
       </div>
     </div>
+  </div> <!-- End Tab 1: overview -->
 
-    <!-- Card 4: Operating Health & Security -->
-    <div class="wh-vibrant-card wh-tint-emerald h-36 p-5 rounded-2xl flex flex-col justify-between">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <span class="w-8 h-8 rounded-xl bg-white/20 text-white flex items-center justify-center">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-          </span>
-          <span class="text-xs font-bold text-white uppercase tracking-wider">{% trans "Operating Status" %}</span>
-        </div>
-        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white">
-          <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-          {% if warehouse.is_active %}{% trans "Online" %}{% else %}{% trans "Offline" %}{% endif %}
-        </span>
-      </div>
-      <div>
-        <div class="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-          {% if warehouse.is_active %}
-            <span>{% trans "Active" %}</span>
-          {% else %}
-            <span class="opacity-75">{% trans "Inactive" %}</span>
-          {% endif %}
-          {% if warehouse.requires_transfer_authorization %}
-            <span class="text-xs px-2 py-0.5 rounded-full bg-white/20 text-white font-semibold">{% trans "Restricted" %}</span>
-          {% else %}
-            <span class="text-xs px-2 py-0.5 rounded-full bg-white/20 text-white font-semibold">{% trans "Open Flow" %}</span>
-          {% endif %}
-        </div>
-        <div class="text-xs text-white/85 font-medium mt-1 truncate">
-          {% trans "Inventory movements enabled" %}
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB 1: OVERVIEW & STOCK -->
-  <div x-show="activeTab === 'overview'" {% if initial_tab and initial_tab != 'overview' %}style="display: none;"{% endif %} class="space-y-6">
+  <!-- TAB 2: STORAGE -->
+  <div x-show="activeTab === 'storage' || activeTab === 'stock'" {% if initial_tab != 'storage' and initial_tab != 'stock' %}style="display: none;"{% endif %} class="space-y-6">
     <!-- Dynamic Storage Types & Sales Channels Section -->
     <div class="space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
@@ -754,9 +1071,9 @@
         </div>
       </div>
     </div>
-  </div> <!-- End Tab 1: overview -->
+  </div> <!-- End Tab 2: storage -->
 
-  <!-- TAB 2: BRANCH RELATIONSHIPS -->
+  <!-- TAB 3: BRANCH RELATIONSHIPS -->
   <div x-show="activeTab === 'relationships'" {% if initial_tab != 'relationships' %}style="display: none;"{% endif %} class="space-y-6">
     <!-- Operational Branch Card (Tactile Slate Container with Cyan Accent) -->
     <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4">

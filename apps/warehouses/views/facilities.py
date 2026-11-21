@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import F, Q, Sum
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods
 
 from apps.inventory import selectors as inventory_selectors
-from apps.inventory.models import StockTransfer, TransferStatus
+from apps.inventory.models import StockLevel, StockTransfer, TransferStatus
 from apps.tenancy import selectors as tenancy_selectors
 from apps.tenancy import services as tenancy_services
 from apps.tenancy.models import Branch, Organization
@@ -731,6 +733,89 @@ def _build_storage_hierarchy(
     return hierarchy
 
 
+def _calculate_warehouse_overview_metrics(
+    *,
+    org: Organization,
+    warehouse: Warehouse,
+    locations: Any,
+    transfers_in: Any,
+    transfers_out: Any,
+    stock_requests: Any,
+    operational_branch: Any,
+    synchronized_branches: Any,
+    linked_branches: Any,
+) -> dict[str, Any]:
+    """Calculate key performance indicators and storage health metrics for the warehouse."""
+    stock_qs = StockLevel.all_tenants.filter(organization=org, warehouse=warehouse)
+    total_on_hand = stock_qs.aggregate(total=Sum("on_hand"))["total"] or Decimal("0")
+    total_skus = stock_qs.filter(on_hand__gt=0).values("product_id").distinct().count()
+    low_stock_count = stock_qs.filter(
+        Q(reorder_point__isnull=False, on_hand__lte=F("reorder_point") + F("reserved"))
+        | Q(
+            reorder_point__isnull=True,
+            product__reorder_level__isnull=False,
+            on_hand__lte=F("product__reorder_level") + F("reserved"),
+        )
+    ).count()
+    out_of_stock_count = stock_qs.filter(on_hand__lte=0).count()
+
+    total_bins_count = locations.count()
+    occupied_bins_count = locations.filter(is_stock_holding=True).count()
+    empty_bins_count = max(0, total_bins_count - occupied_bins_count)
+    bin_occupancy_rate = (
+        round((occupied_bins_count / total_bins_count) * 100, 1)
+        if total_bins_count > 0
+        else 0
+    )
+    sellable_bins_count = locations.filter(
+        Q(custom_storage_type__can_sell=True, custom_storage_type__is_active=True)
+        | Q(custom_storage_type__isnull=True, storage_type="sellable")
+    ).count()
+    internal_bins_count = locations.filter(
+        Q(custom_storage_type__can_sell=False)
+        | Q(custom_storage_type__isnull=True, storage_type="internal_use")
+    ).count()
+
+    transfers_completed_count = StockTransfer.all_tenants.filter(
+        Q(source_warehouse=warehouse) | Q(destination_warehouse=warehouse),
+        status=TransferStatus.COMPLETED,
+    ).count()
+    transfers_in_transit_count = StockTransfer.all_tenants.filter(
+        Q(source_warehouse=warehouse) | Q(destination_warehouse=warehouse),
+        status=TransferStatus.IN_TRANSIT,
+    ).count()
+
+    sellable_rate = round((sellable_bins_count / total_bins_count) * 100, 1) if total_bins_count > 0 else 0
+    internal_rate = round((internal_bins_count / total_bins_count) * 100, 1) if total_bins_count > 0 else 0
+    empty_rate = round((empty_bins_count / total_bins_count) * 100, 1) if total_bins_count > 0 else 0
+    bin_occupancy_dashoffset = round(251.2 * (1 - (bin_occupancy_rate / 100.0)), 1)
+
+    return {
+        "total_on_hand": total_on_hand,
+        "total_skus": total_skus,
+        "low_stock_count": low_stock_count,
+        "out_of_stock_count": out_of_stock_count,
+        "total_bins_count": total_bins_count,
+        "occupied_bins_count": occupied_bins_count,
+        "empty_bins_count": empty_bins_count,
+        "bin_occupancy_rate": bin_occupancy_rate,
+        "bin_occupancy_dashoffset": bin_occupancy_dashoffset,
+        "sellable_bins_count": sellable_bins_count,
+        "sellable_rate": sellable_rate,
+        "internal_bins_count": internal_bins_count,
+        "internal_rate": internal_rate,
+        "empty_rate": empty_rate,
+        "transfers_in_count": transfers_in.count(),
+        "transfers_out_count": transfers_out.count(),
+        "pending_requests_count": stock_requests.count(),
+        "transfers_completed_count": transfers_completed_count,
+        "transfers_in_transit_count": transfers_in_transit_count,
+        "total_connected_branches": (1 if operational_branch else 0)
+        + len(synchronized_branches)
+        + len(linked_branches),
+    }
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpResponse:
@@ -824,13 +909,28 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
         organization=org, warehouse=warehouse
     )[:100]
 
+    top_stock_items = stock_levels.order_by("-on_hand")[:5]
+    overview_metrics = _calculate_warehouse_overview_metrics(
+        org=org,
+        warehouse=warehouse,
+        locations=locations,
+        transfers_in=transfers_in,
+        transfers_out=transfers_out,
+        stock_requests=stock_requests,
+        operational_branch=operational_branch,
+        synchronized_branches=synchronized_branches,
+        linked_branches=linked_branches,
+    )
+
     connected_branches = services.get_warehouse_connected_branches(organization=org, warehouse=warehouse)
 
     initial_tab = request.GET.get("tab", "overview").lower().strip()
-    if initial_tab not in {"overview", "relationships", "transfers", "configs", "network"}:
+    if initial_tab not in {"overview", "storage", "stock", "relationships", "transfers", "configs", "network"}:
         initial_tab = "overview"
     if initial_tab == "network":
         initial_tab = "configs"
+    if initial_tab == "stock":
+        initial_tab = "storage"
 
     return render(
         request,
@@ -862,6 +962,8 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
             "inbound_permissions": inbound_permissions,
             "available_warehouses": available_warehouses,
             "stock_levels": stock_levels,
+            "overview_metrics": overview_metrics,
+            "top_stock_items": top_stock_items,
             "can_manage": can_manage,
         },
     )
