@@ -24,7 +24,6 @@
       } catch (e) {}
       return '{{ initial_tab|default:'overview' }}';
     })(),
-    topoFilter: 'all',
     binViewMode: 'tree',
     locModalOpen: false,
     stModalOpen: false,
@@ -1382,71 +1381,14 @@
 
   <!-- TAB 4: WAREHOUSE CONFIGS & NETWORK TOPOLOGY -->
   <div x-show="activeTab === 'configs' || activeTab === 'network'" {% if initial_tab != 'configs' and initial_tab != 'network' %}style="display: none;"{% endif %} class="space-y-6">
-    <!-- Section Header & Filter Toolbar (Solid Slate Header) -->
-    <div class="wh-vibrant-card wh-tint-slate flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 p-5 rounded-2xl border-0">
+    <!-- Section Header (Solid Slate Header) -->
+    <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl border-0">
       <div class="space-y-1">
         <h2 class="text-sm font-bold text-ink uppercase tracking-wider flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-violet-600"></span>
           {% trans "Warehouse Configs" %}
         </h2>
         <p class="text-xs text-[var(--text-muted)] font-medium">{% trans "Multi-stage supply chain topology and transfer authorization rules" %}</p>
-      </div>
-
-      <div class="flex items-center gap-2 flex-wrap">
-        <!-- Filter pills -->
-        <div class="inline-flex items-center p-1 rounded-xl bg-slate-200/60 dark:bg-slate-800/60 text-xs font-semibold">
-          <button
-            type="button"
-            @click="topoFilter = 'all'"
-            :class="topoFilter === 'all' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600 hover:text-indigo-600'"
-            class="h-7 px-3.5 rounded-lg transition cursor-pointer inline-flex items-center justify-center min-w-[54px]"
-          >
-            {% trans "All" %}
-          </button>
-          <button
-            type="button"
-            @click="topoFilter = 'fulfillment'"
-            :class="topoFilter === 'fulfillment' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600 hover:text-indigo-600'"
-            class="h-7 px-3.5 rounded-lg transition cursor-pointer inline-flex items-center justify-center"
-          >
-            {% trans "Fulfillment" %}
-          </button>
-          <button
-            type="button"
-            @click="topoFilter = 'transfers'"
-            :class="topoFilter === 'transfers' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600 hover:text-indigo-600'"
-            class="h-7 px-3.5 rounded-lg transition cursor-pointer inline-flex items-center justify-center"
-          >
-            {% trans "Transfers" %}
-          </button>
-          <button
-            type="button"
-            @click="topoFilter = 'storage'"
-            :class="topoFilter === 'storage' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-600 hover:text-indigo-600'"
-            class="h-7 px-3.5 rounded-lg transition cursor-pointer inline-flex items-center justify-center"
-          >
-            {% trans "Storage" %}
-          </button>
-        </div>
-
-        {% if can_manage %}
-          <button
-            type="button"
-            @click="whEditModalOpen = true"
-            class="wh-btn-section bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 hover:bg-slate-100 transition cursor-pointer"
-          >
-            <svg class="w-3.5 h-3.5 text-violet-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-            {% trans "Edit" %}
-          </button>
-          <button
-            type="button"
-            @click="permModalOpen = true"
-            class="wh-btn-section bg-indigo-600 text-white hover:bg-indigo-700 transition cursor-pointer"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-            {% trans "Authorize" %}
-          </button>
-        {% endif %}
       </div>
     </div>
 
@@ -1455,7 +1397,7 @@
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch relative z-10">
 
         <!-- STAGE 1: INBOUND SUPPLY SOURCES (Solid Teal Column) -->
-        <div x-show="topoFilter === 'all' || topoFilter === 'transfers'" class="wh-vibrant-card wh-tint-teal p-4.5 rounded-2xl flex flex-col justify-between h-full space-y-3 border-0">
+        <div class="wh-vibrant-card wh-tint-teal p-4.5 rounded-2xl flex flex-col justify-between h-full space-y-3 border-0">
           <div class="space-y-3">
             <div class="flex items-center justify-between pb-2">
               <div class="flex items-center gap-1.5">
@@ -1509,7 +1451,7 @@
         </div>
 
         <!-- STAGE 2: FACILITY HERO NODE (Solid Indigo Column) -->
-        <div x-show="topoFilter === 'all' || topoFilter === 'storage'" class="wh-vibrant-card wh-tint-indigo p-4.5 rounded-2xl flex flex-col justify-between h-full space-y-3 border-0">
+        <div class="wh-vibrant-card wh-tint-indigo p-4.5 rounded-2xl flex flex-col justify-between h-full space-y-3 border-0">
           <div class="space-y-3">
             <div class="flex items-center justify-between pb-2">
               <div class="flex items-center gap-1.5">
@@ -1620,7 +1562,7 @@
         </div>
 
         <!-- STAGE 3: DOWNSTREAM FULFILLMENT OUTLETS (Solid Cyan Column) -->
-        <div x-show="topoFilter === 'all' || topoFilter === 'fulfillment'" class="wh-vibrant-card wh-tint-cyan p-4.5 rounded-2xl flex flex-col justify-between h-full space-y-3 border-0">
+        <div class="wh-vibrant-card wh-tint-cyan p-4.5 rounded-2xl flex flex-col justify-between h-full space-y-3 border-0">
           <div class="space-y-3">
             <div class="flex items-center justify-between pb-2">
               <div class="flex items-center gap-1.5">
@@ -1741,7 +1683,7 @@
         </div>
 
         <!-- STAGE 4: INTER-WAREHOUSE TRANSFER DESTINATIONS (Solid Blue Column) -->
-        <div x-show="topoFilter === 'all' || topoFilter === 'transfers'" class="wh-vibrant-card wh-tint-blue p-4.5 rounded-2xl flex flex-col justify-between h-full space-y-3 border-0">
+        <div class="wh-vibrant-card wh-tint-blue p-4.5 rounded-2xl flex flex-col justify-between h-full space-y-3 border-0">
           <div class="space-y-3">
             <div class="flex items-center justify-between pb-2">
               <div class="flex items-center gap-1.5">
