@@ -1381,17 +1381,6 @@
 
   <!-- TAB 4: WAREHOUSE CONFIGS & NETWORK TOPOLOGY -->
   <div x-show="activeTab === 'configs' || activeTab === 'network'" {% if initial_tab != 'configs' and initial_tab != 'network' %}style="display: none;"{% endif %} class="space-y-6">
-    <!-- Section Header (Solid Slate Header) -->
-    <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl border-0">
-      <div class="space-y-1">
-        <h2 class="text-sm font-bold text-ink uppercase tracking-wider flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full bg-violet-600"></span>
-          {% trans "Warehouse Configs" %}
-        </h2>
-        <p class="text-xs text-[var(--text-muted)] font-medium">{% trans "Multi-stage supply chain topology and transfer authorization rules" %}</p>
-      </div>
-    </div>
-
     <!-- Visual Interactive Multi-Stage Pipeline Canvas (Distinguishable Vibrant Stage Columns & Zero Borders) -->
     <div class="wh-vibrant-card wh-tint-slate rounded-2xl p-6 relative overflow-hidden border-0">
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch relative z-10">
