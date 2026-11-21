@@ -562,5 +562,35 @@ body.overflow-hidden {
   border: 1px solid rgba(148, 163, 184, 0.25) !important;
 }
 
+/* Warehouse Mutual Exclusion / Blocked Badges across all themes */
+.wh-blocked-badge,
+[data-theme="fast"] .wh-blocked-badge,
+[data-theme="spatial"] .wh-blocked-badge {
+  background-color: #FEF3C7 !important;
+  color: #92400E !important;
+  border: 1px solid #FDE68A !important;
+  font-weight: 700 !important;
+  padding: 3px 10px !important;
+  border-radius: 8px !important;
+  box-shadow: 0 1px 2px rgba(180, 83, 9, 0.1) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.wh-blocked-badge * {
+  color: #92400E !important;
+}
+
+[data-theme="dark"] .wh-blocked-badge {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  color: #FCD34D !important;
+  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] .wh-blocked-badge * {
+  color: #FCD34D !important;
+}
+
 
 

@@ -836,7 +836,7 @@
           </div>
           {% if can_manage %}
             {% if warehouse.has_linked_branches %}
-              <span class="inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-500" title="{% trans 'Warehouse has linked supply routes. A warehouse cannot be both synchronized and linked.' %}">
+              <span class="wh-blocked-badge inline-flex items-center px-2.5 py-1 text-xs font-bold rounded-lg" title="{% trans 'Warehouse has linked supply routes. A warehouse cannot be both synchronized and linked.' %}">
                 {% trans "Blocked: Has Linked Supply" %}
               </span>
             {% else %}
@@ -919,7 +919,7 @@
         </div>
         {% if can_manage %}
           {% if warehouse.has_synchronized_branches %}
-            <span class="inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-100 text-slate-500" title="{% trans 'Configured as a synchronized shared-inventory warehouse. A warehouse cannot be both synchronized and linked.' %}">
+            <span class="wh-blocked-badge inline-flex items-center px-2.5 py-1 text-xs font-bold rounded-lg" title="{% trans 'Configured as a synchronized shared-inventory warehouse. A warehouse cannot be both synchronized and linked.' %}">
               {% trans "Blocked: Synchronized Warehouse" %}
             </span>
           {% else %}
