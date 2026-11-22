@@ -249,24 +249,45 @@ def _handle_branch_dedicated_assignment(
     if action == "assign_dedicated_warehouse":
         wh_id = request.POST.get("warehouse_id")
         wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=wh_id)
-        if wh:
+        if not wh:
+            messages.error(request, _("Please select a warehouse to assign."))
+            return redirect(f"/warehouses/branches/{branch.pk}/#warehouses")
+        try:
+            services.assign_operational_branch(
+                organization=org,
+                warehouse=wh,
+                branch=branch,
+                actor=request.user,
+            )
+            messages.success(
+                request,
+                _("Warehouse '%(wh)s' assigned as dedicated facility for %(branch)s.")
+                % {"wh": wh.name, "branch": branch.name},
+            )
+        except ValidationError as exc:
+            messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+    elif action == "detach_dedicated_warehouse":
+        dedicated_wh = branch.dedicated_warehouse
+        if dedicated_wh:
             try:
-                services.assign_branch_dedicated_warehouse(
+                services.assign_operational_branch(
                     organization=org,
-                    branch=branch,
-                    warehouse=wh,
+                    warehouse=dedicated_wh,
+                    branch=None,
                     actor=request.user,
                 )
                 messages.success(
                     request,
-                    _("Warehouse '%(wh)s' assigned as dedicated facility for %(branch)s.")
-                    % {"wh": wh.name, "branch": branch.name},
+                    _("Dedicated warehouse detached from %(branch)s.") % {"branch": branch.name},
                 )
             except ValidationError as exc:
                 messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
-    elif action == "detach_dedicated_warehouse":
-        BranchWarehouseAssignment.all_tenants.filter(organization=org, branch=branch).delete()
-        messages.success(request, _("Dedicated warehouse detached from %(branch)s.") % {"branch": branch.name})
+        else:
+            BranchWarehouseAssignment.all_tenants.filter(organization=org, branch=branch).delete()
+            messages.success(
+                request,
+                _("Dedicated warehouse detached from %(branch)s.") % {"branch": branch.name},
+            )
 
     return redirect(f"/warehouses/branches/{branch.pk}/#warehouses")
 
@@ -475,6 +496,23 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
     if effective_wh:
         available_to_link = available_to_link.exclude(pk=effective_wh.pk)
 
+    # Warehouses without operational branch, not synced or linked
+    wh_with_branch_fk = Warehouse.all_tenants.filter(
+        organization=org, branch__isnull=False
+    ).values_list("pk", flat=True)
+    wh_with_dedicated_assignment = BranchWarehouseAssignment.all_tenants.filter(
+        organization=org, is_active=True, branch__isnull=False
+    ).values_list("warehouse_id", flat=True)
+    wh_with_operational_branch = set(wh_with_branch_fk) | set(wh_with_dedicated_assignment)
+
+    available_to_dedicate = (
+        all_active_warehouses.exclude(
+            pk__in=wh_with_operational_branch | synced_wh_ids | linked_wh_ids
+        )
+        .exclude(is_central=True)
+        .exclude(warehouse_type__in=[WarehouseType.PRIMARY, WarehouseType.INDEPENDENT])
+    )
+
     top_stock_items = []
     if effective_wh:
         top_stock_items = inventory_selectors.list_stock_levels(
@@ -518,6 +556,7 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
             "linked_warehouses": linked_warehouses,
             "available_to_sync": available_to_sync,
             "available_to_link": available_to_link,
+            "available_to_dedicate": available_to_dedicate,
             "top_stock_items": top_stock_items,
             "recent_transfers": recent_transfers,
             "pending_requests": pending_requests,
