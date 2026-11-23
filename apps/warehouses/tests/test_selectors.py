@@ -79,3 +79,15 @@ def test_list_branches_for_warehouse(selector_env):
     branches = wh_selectors.list_branches_for_warehouse(warehouse=wh, organization=org)
     assert len(branches) == 1
     assert branches[0].code == "BNN-01"
+
+
+@pytest.mark.django_db
+def test_warehouse_properties_exclude_operational_branch(selector_env):
+    """Warehouse properties and selectors exclude operational branch from downstream supply routes."""
+    wh = selector_env["warehouse"]
+    # The operational branch mapping created on organization provisioning is on-premise
+    assert wh.has_linked_branches is False
+    assert wh.has_synchronized_branches is False
+    assert wh_selectors.list_linked_branches_for_warehouse(warehouse=wh).count() == 0
+    assert wh_selectors.list_synchronized_branches_for_warehouse(warehouse=wh).count() == 0
+

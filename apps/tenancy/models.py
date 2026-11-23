@@ -336,25 +336,39 @@ class Warehouse(TenantModel):
 
     @property
     def has_synchronized_branches(self) -> bool:
-        return self.warehouse_branches.filter(relationship_type="synchronized").exists()
+        qs = self.warehouse_branches.filter(relationship_type="synchronized")
+        op_id = getattr(self.operational_branch, "id", None) or self.branch_id
+        if op_id:
+            qs = qs.exclude(branch_id=op_id)
+        return qs.exists()
 
     @property
     def has_linked_branches(self) -> bool:
-        return self.warehouse_branches.filter(relationship_type="linked_supply").exists()
+        qs = self.warehouse_branches.filter(relationship_type="linked_supply")
+        op_id = getattr(self.operational_branch, "id", None) or self.branch_id
+        if op_id:
+            qs = qs.exclude(branch_id=op_id)
+        return qs.exists()
 
     @property
     def synchronized_branches(self) -> Any:
-        return Branch.all_tenants.filter(
+        qs = Branch.all_tenants.filter(
             branch_warehouses__warehouse=self,
             branch_warehouses__relationship_type="synchronized",
         )
+        op_id = getattr(self.operational_branch, "id", None) or self.branch_id
+        if op_id:
+            qs = qs.exclude(id=op_id)
+        return qs
 
     @property
     def synchronized_branch_names(self) -> list[str]:
+        qs = self.warehouse_branches.filter(relationship_type="synchronized")
+        op_id = getattr(self.operational_branch, "id", None) or self.branch_id
+        if op_id:
+            qs = qs.exclude(branch_id=op_id)
         return list(
-            self.warehouse_branches.filter(relationship_type="synchronized")
-            .select_related("branch")
-            .values_list("branch__name", flat=True)
+            qs.select_related("branch").values_list("branch__name", flat=True)
         )
 
     def clean(self) -> None:

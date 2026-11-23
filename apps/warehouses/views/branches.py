@@ -172,31 +172,45 @@ def branch_list_view(request: HttpRequest) -> HttpResponse:
 
 
 def _process_link_warehouse_post(request: HttpRequest, org: Organization, branch: Branch) -> None:
-    wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=request.POST.get("warehouse_id"))
-    if not wh:
+    wh_ids = [int(x) for x in request.POST.getlist("warehouse_ids") if str(x).isdigit()]
+    single_wh = request.POST.get("warehouse_id")
+    if single_wh and str(single_wh).isdigit() and int(single_wh) not in wh_ids:
+        wh_ids.append(int(single_wh))
+    if not wh_ids:
         messages.error(request, _("Warehouse not found."))
         return
+
+    primary_wh_raw = request.POST.get("primary_warehouse_id")
+    primary_wh_id = int(primary_wh_raw) if primary_wh_raw and str(primary_wh_raw).isdigit() else None
+    if not primary_wh_id and request.POST.get("is_default") in ("on", "true", "True", "1") and wh_ids:
+        primary_wh_id = wh_ids[0]
+
     is_synced = request.POST.get("is_storage_synced") in ("on", "true", "True", "1")
-    is_default = request.POST.get("is_default") in ("on", "true", "True", "1")
     can_sell = request.POST.get("can_sell", "true") in ("on", "true", "True", "1")
     can_replenish = request.POST.get("can_replenish", "true") in ("on", "true", "True", "1")
     pri = request.POST.get("priority", "1")
     priority_val = int(pri) if str(pri).isdigit() else 1
-    try:
-        services.link_warehouse_to_branch(
-            organization=org,
-            branch=branch,
-            warehouse=wh,
-            is_default=is_default,
-            can_sell=can_sell,
-            can_replenish=can_replenish,
-            is_storage_synced=is_synced,
-            priority=priority_val,
-            actor=request.user,
-        )
-        messages.success(request, _("Connected warehouse '%(wh)s' to branch '%(br)s'.") % {"wh": wh.name, "br": branch.name})
-    except ValidationError as exc:
-        messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+
+    for wh_id in wh_ids:
+        wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=wh_id)
+        if not wh:
+            continue
+        is_default = (wh.pk == primary_wh_id)
+        try:
+            services.link_warehouse_to_branch(
+                organization=org,
+                branch=branch,
+                warehouse=wh,
+                is_default=is_default,
+                can_sell=can_sell,
+                can_replenish=can_replenish,
+                is_storage_synced=is_synced,
+                priority=priority_val,
+                actor=request.user,
+            )
+            messages.success(request, _("Connected warehouse '%(wh)s' to branch '%(br)s'.") % {"wh": wh.name, "br": branch.name})
+        except ValidationError as exc:
+            messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
 
 
 def _handle_branch_config_update(
@@ -445,6 +459,11 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
 
     dedicated_wh = branch.dedicated_warehouse
     effective_wh = branch.effective_sales_warehouse
+    co_located_ids = set(branch.co_located_warehouses.values_list("pk", flat=True))
+    own_wh_ids = set()
+    if dedicated_wh:
+        own_wh_ids.add(dedicated_wh.pk)
+    own_wh_ids.update(co_located_ids)
 
     synced_warehouses = (
         BranchWarehouse.all_tenants.filter(
@@ -452,6 +471,7 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
             branch=branch,
             relationship_type=BranchWarehouseRelationshipType.SYNCHRONIZED,
         )
+        .exclude(warehouse_id__in=own_wh_ids)
         .select_related("warehouse")
         .order_by("warehouse__name")
     )
@@ -463,38 +483,18 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
             branch=branch,
             relationship_type=BranchWarehouseRelationshipType.LINKED_SUPPLY,
         )
+        .exclude(warehouse_id__in=own_wh_ids)
         .select_related("warehouse")
         .order_by("warehouse__name")
     )
 
-    all_active_warehouses = Warehouse.all_tenants.filter(organization=org, is_active=True).order_by("name")
+    all_active_warehouses = list(
+        Warehouse.all_tenants.filter(organization=org, is_active=True).order_by("name")
+    )
     synced_wh_ids = set(synced_warehouses.values_list("warehouse_id", flat=True))
     linked_wh_ids = set(linked_warehouses.values_list("warehouse_id", flat=True))
-
-    whs_with_linked = set(
-        BranchWarehouse.all_tenants.filter(
-            organization=org,
-            relationship_type=BranchWarehouseRelationshipType.LINKED_SUPPLY,
-        ).values_list("warehouse_id", flat=True)
-    )
-    whs_with_sync = set(
-        BranchWarehouse.all_tenants.filter(
-            organization=org,
-            relationship_type=BranchWarehouseRelationshipType.SYNCHRONIZED,
-        ).values_list("warehouse_id", flat=True)
-    )
-
-    available_to_sync = (
-        all_active_warehouses.exclude(pk__in=synced_wh_ids | linked_wh_ids | whs_with_linked)
-        .exclude(is_central=True)
-        .exclude(warehouse_type__in=[WarehouseType.PRIMARY, WarehouseType.INDEPENDENT])
-    )
-    if branch.co_located_warehouses.exists():
-        available_to_sync = available_to_sync.exclude(pk__in=branch.co_located_warehouses.values_list("pk", flat=True))
-
-    available_to_link = all_active_warehouses.exclude(pk__in=linked_wh_ids | synced_wh_ids | whs_with_sync)
-    if effective_wh:
-        available_to_link = available_to_link.exclude(pk=effective_wh.pk)
+    whs_with_linked_routes = {wh.pk for wh in all_active_warehouses if wh.has_linked_branches}
+    whs_with_sync_routes = {wh.pk for wh in all_active_warehouses if wh.has_synchronized_branches}
 
     # Warehouses without operational branch, not synced or linked
     wh_with_branch_fk = Warehouse.all_tenants.filter(
@@ -505,13 +505,13 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
     ).values_list("warehouse_id", flat=True)
     wh_with_operational_branch = set(wh_with_branch_fk) | set(wh_with_dedicated_assignment)
 
-    available_to_dedicate = (
-        all_active_warehouses.exclude(
-            pk__in=wh_with_operational_branch | synced_wh_ids | linked_wh_ids
-        )
-        .exclude(is_central=True)
-        .exclude(warehouse_type__in=[WarehouseType.PRIMARY, WarehouseType.INDEPENDENT])
-    )
+    available_to_dedicate = [
+        wh
+        for wh in all_active_warehouses
+        if wh.pk not in (wh_with_operational_branch | synced_wh_ids | linked_wh_ids)
+        and not wh.is_central
+        and wh.warehouse_type not in (WarehouseType.PRIMARY, WarehouseType.INDEPENDENT)
+    ]
 
     top_stock_items = []
     if effective_wh:
@@ -554,8 +554,12 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
             "synced_warehouse": synced_warehouse,
             "synced_warehouses": synced_warehouses,
             "linked_warehouses": linked_warehouses,
-            "available_to_sync": available_to_sync,
-            "available_to_link": available_to_link,
+            "all_warehouses": all_active_warehouses,
+            "own_wh_ids": own_wh_ids,
+            "synced_wh_ids": synced_wh_ids,
+            "linked_wh_ids": linked_wh_ids,
+            "whs_with_linked_routes": whs_with_linked_routes,
+            "whs_with_sync_routes": whs_with_sync_routes,
             "available_to_dedicate": available_to_dedicate,
             "top_stock_items": top_stock_items,
             "recent_transfers": recent_transfers,

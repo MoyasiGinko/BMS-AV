@@ -475,8 +475,32 @@
               class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
             >
               <option value="">{% trans "Choose a warehouse to sync..." %}</option>
-              {% for wh in available_to_sync %}
-                <option value="{{ wh.pk }}">{{ wh.name }} ({{ wh.code|default:"No code" }})</option>
+              {% for wh in all_warehouses %}
+                {% if wh.pk in own_wh_ids %}
+                  <option value="{{ wh.pk }}" disabled class="text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800">
+                    {{ wh.name }} ({{ wh.code|default:"—" }}) — {% trans "Dedicated warehouse of this branch" %}
+                  </option>
+                {% elif wh.pk in synced_wh_ids %}
+                  <option value="{{ wh.pk }}" disabled class="text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800">
+                    {{ wh.name }} ({{ wh.code|default:"—" }}) — {% trans "Already synchronized with this branch" %}
+                  </option>
+                {% elif wh.pk in linked_wh_ids %}
+                  <option value="{{ wh.pk }}" disabled class="text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800">
+                    {{ wh.name }} ({{ wh.code|default:"—" }}) — {% trans "Already linked to this branch" %}
+                  </option>
+                {% elif wh.is_primary %}
+                  <option value="{{ wh.pk }}" disabled class="text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800">
+                    {{ wh.name }} ({{ wh.code|default:"—" }}) — {% trans "Primary central warehouse cannot be synchronized" %}
+                  </option>
+                {% elif wh.pk in whs_with_linked_routes %}
+                  <option value="{{ wh.pk }}" disabled class="text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800">
+                    {{ wh.name }} ({{ wh.code|default:"—" }}) — {% trans "Warehouse has linked supply routes" %}
+                  </option>
+                {% else %}
+                  <option value="{{ wh.pk }}">
+                    {{ wh.name }} ({{ wh.code|default:"—" }})
+                  </option>
+                {% endif %}
               {% endfor %}
             </select>
           </div>
@@ -552,8 +576,28 @@
               class="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none"
             >
               <option value="">{% trans "Choose a warehouse to link..." %}</option>
-              {% for wh in available_to_link %}
-                <option value="{{ wh.pk }}">{{ wh.name }} ({{ wh.code|default:"No code" }})</option>
+              {% for wh in all_warehouses %}
+                {% if wh.pk in own_wh_ids %}
+                  <option value="{{ wh.pk }}" disabled class="text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800">
+                    {{ wh.name }} ({{ wh.code|default:"—" }}) — {% trans "Dedicated warehouse of this branch" %}
+                  </option>
+                {% elif wh.pk in linked_wh_ids %}
+                  <option value="{{ wh.pk }}" disabled class="text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800">
+                    {{ wh.name }} ({{ wh.code|default:"—" }}) — {% trans "Already linked to this branch" %}
+                  </option>
+                {% elif wh.pk in synced_wh_ids %}
+                  <option value="{{ wh.pk }}" disabled class="text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800">
+                    {{ wh.name }} ({{ wh.code|default:"—" }}) — {% trans "Already synchronized with this branch" %}
+                  </option>
+                {% elif wh.pk in whs_with_sync_routes %}
+                  <option value="{{ wh.pk }}" disabled class="text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800">
+                    {{ wh.name }} ({{ wh.code|default:"—" }}) — {% trans "Synchronized warehouse cannot have linked routes" %}
+                  </option>
+                {% else %}
+                  <option value="{{ wh.pk }}">
+                    {{ wh.name }} ({{ wh.code|default:"—" }})
+                  </option>
+                {% endif %}
               {% endfor %}
             </select>
           </div>
