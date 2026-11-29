@@ -739,12 +739,8 @@ html[data-theme="neumorphic"],
 
 /* Bulletproof Icon Clearance: NEVER allow global rules to smash icon clearance */
 [data-theme="neumorphic"] input[type="search"],
-[data-theme="neumorphic"] input[placeholder*="Search"],
-[data-theme="neumorphic"] input[placeholder*="search"],
 [data-theme="neumorphic"] input[placeholder*="Scan"],
-[data-theme="neumorphic"] div:has(> svg) input:not(.stepper-input):not([name*="quantity"]),
-[data-theme="neumorphic"] div:has(> div svg) input:not(.stepper-input):not([name*="quantity"]),
-[data-theme="neumorphic"] .relative:has(svg) input:not(.stepper-input):not([name*="quantity"]),
+[data-theme="neumorphic"] div:has(> svg.absolute) > input:not(.stepper-input):not([name*="quantity"]),
 [data-theme="neumorphic"] input[class*="pl-"],
 [data-theme="neumorphic"] select[class*="pl-"],
 .form-input[class*="pl-"],
@@ -3172,4 +3168,82 @@ a.bg-cyan-700 {
 
 [data-theme="neumorphic"] .pos-payment-method-btn.is-active * {
   color: #FFFFFF !important;
+}
+
+/* ==========================================================================
+   Universal Global Modal System (Full-Viewport Isolation + 4-Theme Styling)
+   ========================================================================== */
+.fixed.inset-0[x-show],
+.fixed.inset-0[id*="modal"],
+.fixed.inset-0[role="dialog"] {
+  z-index: 9990 !important;
+}
+
+.fixed.inset-0[class*="bg-black"],
+.fixed.inset-0[class*="bg-slate-900"],
+.fixed.inset-0[class*="bg-slate-950"] {
+  background-color: rgba(15, 23, 42, 0.55) !important;
+}
+
+/* Modal Dialog Cards across all 4 themes */
+.fixed.inset-0 > div[class*="max-w-"],
+[data-theme="fast"] .fixed.inset-0 > div[class*="max-w-"] {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25) !important;
+}
+
+[data-theme="dark"] .fixed.inset-0 > div[class*="max-w-"] {
+  background-color: #111a2e !important;
+  color: #E6EDF7 !important;
+  border: 1px solid #223152 !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.65) !important;
+}
+
+[data-theme="spatial"] .fixed.inset-0 > div[class*="max-w-"] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  color: #0F172A !important;
+  border: 1px solid rgba(226, 232, 240, 0.85) !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.18) !important;
+}
+
+[data-theme="neumorphic"] .fixed.inset-0 > div[class*="max-w-"] {
+  background-color: var(--neu-surface) !important;
+  color: var(--neu-text) !important;
+  border: none !important;
+  border-width: 0 !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.28), inset 1px 1px 1px rgba(255, 255, 255, 0.45) !important;
+}
+
+/* Uniform symmetric form controls inside all modals */
+.fixed.inset-0 > div[class*="max-w-"] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([class*="pl-"]),
+.fixed.inset-0 > div[class*="max-w-"] select:not([class*="pl-"]),
+.fixed.inset-0 > div[class*="max-w-"] textarea {
+  padding-inline-start: 0.875rem !important;
+  padding-inline-end: 0.875rem !important;
+  border-radius: 0.75rem !important;
+}
+
+[data-theme="dark"] .fixed.inset-0 > div[class*="max-w-"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="dark"] .fixed.inset-0 > div[class*="max-w-"] select,
+[data-theme="dark"] .fixed.inset-0 > div[class*="max-w-"] textarea {
+  background-color: #162238 !important;
+  border-color: #223152 !important;
+  color: #E6EDF7 !important;
+}
+
+[data-theme="neumorphic"] .fixed.inset-0 > div[class*="max-w-"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="neumorphic"] .fixed.inset-0 > div[class*="max-w-"] select,
+[data-theme="neumorphic"] .fixed.inset-0 > div[class*="max-w-"] textarea {
+  background-color: var(--neu-surface) !important;
+  box-shadow: inset 4px 4px 8px var(--neu-shadow-dark), inset -3px -3px 7px var(--neu-shadow-light) !important;
+  border: 1px solid var(--neu-line) !important;
+  color: var(--neu-text) !important;
 }
