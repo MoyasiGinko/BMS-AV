@@ -1,0 +1,56 @@
+{% load i18n %}
+<div class="space-y-2">
+  <div class="wh-bin-row flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl transition-colors border-0">
+    <div class="flex items-center gap-2.5">
+      <span class="text-slate-400 dark:text-slate-500 font-mono text-xs select-none">└──</span>
+      <span class="w-6 h-6 rounded-lg bg-[var(--surface)] flex items-center justify-center text-[var(--text-muted)] shrink-0">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+      </span>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-bold text-xs text-[var(--text)]">{{ b.title|default:b.loc.name }}</span>
+          <span class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface)] text-[var(--text)] font-bold">
+            {{ b.loc.code|default:"—" }}
+          </span>
+        </div>
+        {% if b.loc.notes %}
+          <p class="text-[11px] text-[var(--text-muted)] font-medium italic mt-0.5">{{ b.loc.notes }}</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 ps-6 sm:ps-0 shrink-0">
+      <span class="wh-holding-stock-badge inline-flex items-center gap-1 text-[11px] font-bold font-mono" title="{% trans 'Items held in this bin' %}">
+        {{ b.item_count }} {% trans "items" %}{% if b.total_qty %} ({{ b.total_qty_display }}){% endif %}
+      </span>
+      <span class="wh-status-active-badge inline-flex items-center gap-1 text-[11px] font-bold font-mono" title="{% trans 'Stock balance value' %}">
+        {{ b.stock_balance_display }}
+      </span>
+
+      {% if can_manage %}
+        <form method="post" action="{% url 'warehouses:location_list' %}" class="inline" onsubmit="return confirm('{% trans "Delete this storage bin?" %}');">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="delete" />
+          <input type="hidden" name="return_url" value="storage" />
+          <input type="hidden" name="warehouse_id" value="{{ warehouse.pk }}" />
+          <input type="hidden" name="location_id" value="{{ b.loc.pk }}" />
+          <button
+            type="submit"
+            title="{% trans 'Delete bin' %}"
+            class="h-6 px-2 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[11px] transition cursor-pointer"
+          >
+            {% trans "Delete" %}
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if b.children %}
+    <div class="space-y-2 border-s-2 border-indigo-200 dark:border-indigo-900/60 ms-4 ps-4 sm:ms-5 sm:ps-5">
+      {% for child in b.children %}
+        {% include "warehouses/partials/_storage_tree_bin.html" with b=child %}
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>

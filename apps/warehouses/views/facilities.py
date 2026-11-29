@@ -8,11 +8,13 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import F, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods
+
+from apps.core.money import format_money
 
 from apps.inventory import selectors as inventory_selectors
 from apps.inventory.models import StockLevel, StockTransfer, TransferStatus
@@ -168,6 +170,9 @@ def _handle_warehouse_save(request: HttpRequest, org: Organization) -> None:
     wh_id = request.POST.get("warehouse_id")
 
     try:
+        can_be_synced = form.cleaned_data.get("can_be_synced", True)
+        can_be_linked = form.cleaned_data.get("can_be_linked", True)
+        can_have_dedicated_branch = form.cleaned_data.get("can_have_dedicated_branch", True)
         if wh_id:
             wh = selectors.get_warehouse_by_id(organization_id=org.pk, warehouse_id=wh_id)
             if wh:
@@ -180,6 +185,9 @@ def _handle_warehouse_save(request: HttpRequest, org: Organization) -> None:
                     is_central=is_central,
                     is_default=form.cleaned_data["is_default"],
                     is_active=form.cleaned_data["is_active"],
+                    can_be_synced=can_be_synced,
+                    can_be_linked=can_be_linked,
+                    can_have_dedicated_branch=can_have_dedicated_branch,
                     actor=request.user,
                 )
                 messages.success(request, _("Warehouse '%(name)s' updated.") % {"name": wh.name})
@@ -192,6 +200,9 @@ def _handle_warehouse_save(request: HttpRequest, org: Organization) -> None:
                 code=form.cleaned_data["code"],
                 is_central=is_central,
                 is_default=form.cleaned_data["is_default"],
+                can_be_synced=can_be_synced,
+                can_be_linked=can_be_linked,
+                can_have_dedicated_branch=can_have_dedicated_branch,
                 actor=request.user,
             )
             messages.success(request, _("Warehouse '%(name)s' created.") % {"name": new_wh.name})
@@ -349,12 +360,12 @@ def _handle_storage_type_post(request: HttpRequest, org: Organization, warehouse
             messages.success(request, _("Storage '%(name)s' created.") % {"name": st.name})
         except ValidationError as exc:
             messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
-        return redirect("warehouses:detail", warehouse_id=warehouse.pk)
+        return redirect(f"/warehouses/{warehouse.pk}/#storage")
 
     if action == "toggle_storage_sellable":
         st_id = request.POST.get("storage_type_id")
         st = selectors.get_warehouse_storage_type(organization=org, storage_type_id=st_id)
-        if st and st.warehouse_id == warehouse.pk:
+        if st and (st.warehouse_id == warehouse.pk or st.warehouse_id is None):
             services.toggle_storage_type_sellable(
                 storage_type=st,
                 can_sell=not st.can_sell,
@@ -362,18 +373,18 @@ def _handle_storage_type_post(request: HttpRequest, org: Organization, warehouse
             )
             status_str = _("Sellable") if st.can_sell else _("Internal Only")
             messages.success(request, _("Storage '%(name)s' updated to %(status)s.") % {"name": st.name, "status": status_str})
-        return redirect("warehouses:detail", warehouse_id=warehouse.pk)
+        return redirect(f"/warehouses/{warehouse.pk}/#storage")
 
     if action == "set_default_sellable":
         st_id = request.POST.get("storage_type_id")
         st = selectors.get_warehouse_storage_type(organization=org, storage_type_id=st_id)
-        if st and st.warehouse_id == warehouse.pk:
+        if st and (st.warehouse_id == warehouse.pk or st.warehouse_id is None):
             try:
                 services.set_default_sellable_storage_type(storage_type=st, actor=request.user)
                 messages.success(request, _("Storage '%(name)s' set as default sales source.") % {"name": st.name})
             except ValidationError as exc:
                 messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
-        return redirect("warehouses:detail", warehouse_id=warehouse.pk)
+        return redirect(f"/warehouses/{warehouse.pk}/#storage")
 
     if action == "delete_storage_type":
         st_id = request.POST.get("storage_type_id")
@@ -381,7 +392,7 @@ def _handle_storage_type_post(request: HttpRequest, org: Organization, warehouse
         if st and st.warehouse_id == warehouse.pk:
             services.delete_warehouse_storage_type(storage_type=st, actor=request.user)
             messages.success(request, _("Storage '%(name)s' removed.") % {"name": st.name})
-        return redirect("warehouses:detail", warehouse_id=warehouse.pk)
+        return redirect(f"/warehouses/{warehouse.pk}/#storage")
 
     return None
 
@@ -561,12 +572,16 @@ def _handle_transfer_permission_post(
 
 
 def _handle_update_warehouse_post(request: HttpRequest, warehouse: Warehouse) -> HttpResponse:
-    wh_name = request.POST.get("name", "").strip()
-    wh_code = request.POST.get("code", "").strip()
+    wh_name = request.POST.get("name", warehouse.name).strip() or warehouse.name
+    wh_code = request.POST.get("code", warehouse.code).strip()
     wh_type = request.POST.get("warehouse_type", warehouse.warehouse_type)
     is_central = request.POST.get("is_central") in ("on", "true", "1")
     is_default = request.POST.get("is_default") in ("on", "true", "1")
     is_active = request.POST.get("is_active") in ("on", "true", "1")
+    can_be_synced = request.POST.get("can_be_synced") in ("on", "true", "1")
+    can_be_linked = request.POST.get("can_be_linked") in ("on", "true", "1")
+    can_have_dedicated_branch = request.POST.get("can_have_dedicated_branch") in ("on", "true", "1")
+    next_tab = request.POST.get("next_tab", "configs").strip() or "configs"
     try:
         services.update_warehouse(
             warehouse=warehouse,
@@ -576,51 +591,108 @@ def _handle_update_warehouse_post(request: HttpRequest, warehouse: Warehouse) ->
             is_central=is_central,
             is_default=is_default,
             is_active=is_active,
+            can_be_synced=can_be_synced,
+            can_be_linked=can_be_linked,
+            can_have_dedicated_branch=can_have_dedicated_branch,
             actor=request.user,
         )
         messages.success(request, _("Warehouse '%(name)s' updated.") % {"name": warehouse.name})
     except ValidationError as exc:
         messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
-    return redirect("warehouses:detail", warehouse_id=warehouse.pk)
+    return redirect(f"/warehouses/{warehouse.pk}/#{next_tab}")
+
+
+def _handle_update_capabilities_post(request: HttpRequest, warehouse: Warehouse) -> HttpResponse:
+    can_be_synced = request.POST.get("can_be_synced") in ("on", "true", "1")
+    can_be_linked = request.POST.get("can_be_linked") in ("on", "true", "1")
+    can_have_dedicated_branch = request.POST.get("can_have_dedicated_branch") in ("on", "true", "1")
+    try:
+        services.update_warehouse(
+            warehouse=warehouse,
+            name=warehouse.name,
+            can_be_synced=can_be_synced,
+            can_be_linked=can_be_linked,
+            can_have_dedicated_branch=can_have_dedicated_branch,
+            actor=request.user,
+        )
+        messages.success(request, _("Warehouse capabilities updated."))
+    except ValidationError as exc:
+        messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+    return redirect(f"/warehouses/{warehouse.pk}/#configs")
+
+
+def _format_qty(val: Decimal) -> str:
+    """Format decimal stock quantity without trailing zeros."""
+    normalized = val.normalize()
+    return str(int(normalized)) if normalized == normalized.to_integral_value() else f"{normalized:f}".rstrip("0").rstrip(".")
 
 
 def _build_storage_hierarchy(
-    locations: Any, warehouse_loc: Any, warehouse_name: str = ""
+    locations: Any,
+    warehouse_loc: Any,
+    warehouse_name: str = "",
+    stock_stats: dict[int, dict[str, Any]] | None = None,
+    currency: str = "USD",
 ) -> list[dict[str, Any]]:
-    """Build hierarchical tree nodes: Storage partitions (roots) -> sub-location bins."""
-    hierarchy = []
-    root_locations = [
-        loc for loc in locations
-        if loc.parent_id is None or (warehouse_loc and loc.parent_id == warehouse_loc.pk)
-    ]
+    """Build recursive hierarchical tree nodes: Storage partitions (roots) -> sub-location bins."""
+    stats_map = stock_stats or {}
+    loc_list = list(locations)
+    loc_ids = {l.pk for l in loc_list}
     children_map: dict[int, list[Any]] = {}
-    for loc in locations:
-        if loc.parent_id:
+    for loc in loc_list:
+        if loc.parent_id and loc.parent_id in loc_ids:
             children_map.setdefault(loc.parent_id, []).append(loc)
 
+    root_locations = [
+        loc for loc in loc_list
+        if loc.parent_id is None or loc.parent_id not in loc_ids
+    ]
+    if warehouse_loc and warehouse_loc in root_locations and children_map.get(warehouse_loc.pk):
+        direct_children = children_map[warehouse_loc.pk]
+        root_locations = [r for r in root_locations if r.pk != warehouse_loc.pk] + direct_children
+
     prefix = f"{warehouse_name} - " if warehouse_name else ""
-    handled_ids = set()
-    for root in root_locations:
-        handled_ids.add(root.pk)
-        children = children_map.get(root.pk, [])
-        for child in children:
-            handled_ids.add(child.pk)
+
+    def _build_children(parent_id: int) -> list[dict[str, Any]]:
+        nodes = []
+        for child in sorted(children_map.get(parent_id, []), key=lambda c: c.name):
+            clean_child = (
+                child.name[len(prefix):]
+                if prefix and child.name.startswith(prefix)
+                else child.name
+            )
+            sub_children = _build_children(child.pk)
+            direct = stats_map.get(child.pk, {})
+            item_count = direct.get("item_count", 0) + sum(c["item_count"] for c in sub_children)
+            total_qty = direct.get("total_qty", Decimal("0")) + sum((c["total_qty"] for c in sub_children), Decimal("0"))
+            stock_value = direct.get("stock_value", Decimal("0")) + sum((c["stock_value"] for c in sub_children), Decimal("0"))
+            nodes.append({
+                "loc": child,
+                "title": clean_child,
+                "children": sub_children,
+                "count": len(sub_children),
+                "item_count": item_count,
+                "total_qty": total_qty,
+                "total_qty_display": _format_qty(total_qty),
+                "stock_value": stock_value,
+                "stock_balance_display": format_money(stock_value, currency=currency),
+            })
+        return nodes
+
+    def _count_all_descendants(node_list: list[dict[str, Any]]) -> int:
+        return len(node_list) + sum(_count_all_descendants(n["children"]) for n in node_list)
+
+    hierarchy = []
+    for root in sorted(root_locations, key=lambda r: (not getattr(r, "can_sell", False), r.name)):
         clean_name = root.name[len(prefix):] if prefix and root.name.startswith(prefix) else root.name
+        children = _build_children(root.pk)
         hierarchy.append({
             "root": root,
             "title": clean_name,
             "children": children,
-            "count": len(children),
+            "count": _count_all_descendants(children),
         })
 
-    orphan_bins = [loc for loc in locations if loc.pk not in handled_ids]
-    if orphan_bins:
-        hierarchy.append({
-            "root": None,
-            "title": _("Direct Facility Bins"),
-            "children": orphan_bins,
-            "count": len(orphan_bins),
-        })
     return hierarchy
 
 
@@ -707,6 +779,29 @@ def _calculate_warehouse_overview_metrics(
     }
 
 
+def _handle_warehouse_detail_post(
+    request: HttpRequest,
+    org: Organization,
+    warehouse: Warehouse,
+) -> HttpResponse:
+    action = request.POST.get("action", "")
+    if action == "update_warehouse":
+        return _handle_update_warehouse_post(request, warehouse)
+    if action == "update_capabilities":
+        return _handle_update_capabilities_post(request, warehouse)
+
+    rel_resp = _handle_relationship_post(request, org, warehouse)
+    if rel_resp:
+        return rel_resp
+    perm_resp = _handle_transfer_permission_post(request, org, warehouse)
+    if perm_resp:
+        return perm_resp
+    storage_resp = _handle_storage_type_post(request, org, warehouse)
+    if storage_resp:
+        return storage_resp
+    return _handle_location_post(request, org)
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpResponse:
@@ -721,20 +816,7 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
     if request.method == "POST":
         if not can_manage:
             raise PermissionDenied(_("You do not have permission to manage warehouses."))
-        action = request.POST.get("action", "")
-        if action == "update_warehouse":
-            return _handle_update_warehouse_post(request, warehouse)
-
-        rel_resp = _handle_relationship_post(request, org, warehouse)
-        if rel_resp:
-            return rel_resp
-        perm_resp = _handle_transfer_permission_post(request, org, warehouse)
-        if perm_resp:
-            return perm_resp
-        storage_resp = _handle_storage_type_post(request, org, warehouse)
-        if storage_resp:
-            return storage_resp
-        return _handle_location_post(request, org)
+        return _handle_warehouse_detail_post(request, org, warehouse)
 
     operational_branch = warehouse.operational_branch
     synchronized_branches = selectors.list_synchronized_branches_for_warehouse(warehouse=warehouse)
@@ -775,11 +857,35 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
         organization=org, warehouse=warehouse, active_only=False
     )
     locations = selectors.list_inventory_locations(
-        organization=org, warehouse=warehouse, active_only=False
+        organization=org, warehouse=warehouse, active_only=True
     ).select_related("custom_storage_type")
 
+    loc_stock_stats: dict[int, dict[str, Any]] = {}
+    for row in (
+        StockLevel.all_tenants.filter(
+            organization=org, warehouse=warehouse, location_id__isnull=False, on_hand__gt=0
+        )
+        .values("location_id")
+        .annotate(
+            item_count=Count("product_id", distinct=True),
+            total_qty=Sum("on_hand"),
+            stock_value=Sum(F("on_hand") * F("avg_cost")),
+        )
+    ):
+        loc_stock_stats[row["location_id"]] = {
+            "item_count": row["item_count"] or 0,
+            "total_qty": row["total_qty"] or Decimal("0"),
+            "stock_value": row["stock_value"] or Decimal("0"),
+        }
+
     # Build hierarchical tree nodes: Storage partitions (roots) -> sub-location bins
-    storage_hierarchy = _build_storage_hierarchy(locations, warehouse_loc, warehouse.name)
+    storage_hierarchy = _build_storage_hierarchy(
+        locations,
+        warehouse_loc,
+        warehouse.name,
+        stock_stats=loc_stock_stats,
+        currency=org.currency,
+    )
 
     inbound_routes = selectors.list_supply_routes(
         organization=org, destination_location=warehouse_loc

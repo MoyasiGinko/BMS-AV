@@ -656,7 +656,7 @@ def test_warehouse_cannot_be_both_synced_and_linked(arch_env):
         actor=user,
     )
 
-    # 2. Outlet with dedicated warehouse attempts to link for replenishment
+    # 2. Outlet with dedicated warehouse links for replenishment (warehouse can have both sync and link branches)
     outlet = Branch.all_tenants.create(
         organization=org,
         name="Banani Store",
@@ -672,11 +672,28 @@ def test_warehouse_cannot_be_both_synced_and_linked(arch_env):
         actor=user,
     )
 
+    mapping = wh_services.add_linked_branch(
+        organization=org,
+        warehouse=sec_wh,
+        branch=outlet,
+        actor=user,
+    )
+    assert mapping.relationship_type == BranchWarehouseRelationshipType.LINKED_SUPPLY
+
+    # 3. Same branch cannot be added as both synchronized and linked to the same warehouse
+    with pytest.raises(ValidationError, match="cannot be both synchronized and linked"):
+        wh_services.add_synchronized_branch(
+            organization=org,
+            warehouse=sec_wh,
+            branch=outlet,
+            actor=user,
+        )
+
     with pytest.raises(ValidationError, match="cannot be both synchronized and linked"):
         wh_services.add_linked_branch(
             organization=org,
             warehouse=sec_wh,
-            branch=outlet,
+            branch=kiosk_branch,
             actor=user,
         )
 

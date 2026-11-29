@@ -25,7 +25,46 @@
     isActive: true,
     address: '',
     notes: '',
-    viewMode: 'table',
+    stCanSell: true,
+    stDefault: false,
+    warehouseDropdownOpen: false,
+    warehouseQuery: '',
+    warehousesList: [
+      {% for wh in warehouses %}
+        { id: '{{ wh.pk }}', name: '{{ wh.name|escapejs }}', code: '{{ wh.code|default:""|escapejs }}' }{% if not forloop.last %},{% endif %}
+      {% endfor %}
+    ],
+    get filteredWarehouses() {
+      const q = (this.warehouseQuery || '').trim().toLowerCase();
+      if (!q) return this.warehousesList;
+      return this.warehousesList.filter(w =>
+        w.name.toLowerCase().includes(q) || w.code.toLowerCase().includes(q)
+      );
+    },
+    selectWarehouse(wh) {
+      this.warehouseId = String(wh.id);
+      this.warehouseQuery = wh.code ? `${wh.name} (${wh.code})` : wh.name;
+      this.warehouseDropdownOpen = false;
+    },
+    syncWarehouseQuery(whId) {
+      const found = this.warehousesList.find(w => String(w.id) === String(whId));
+      this.warehouseQuery = found ? (found.code ? `${found.name} (${found.code})` : found.name) : '';
+    },
+    collapsedFacilities: {},
+    toggleFacility(key) {
+      this.collapsedFacilities[key] = !this.collapsedFacilities[key];
+    },
+    isFacilityCollapsed(key) {
+      return !!this.collapsedFacilities[key];
+    },
+    expandAll() {
+      this.collapsedFacilities = {};
+    },
+    collapseAll() {
+      {% for f in facilities_tree %}
+        this.collapsedFacilities['{{ f.facility_type }}_{{ f.id }}'] = true;
+      {% endfor %}
+    },
     openCreate(parentLocId, whId, brId) {
       this.isEdit = false;
       this.locId = '';
@@ -39,6 +78,10 @@
       this.isActive = true;
       this.address = '';
       this.notes = '';
+      this.stCanSell = true;
+      this.stDefault = false;
+      this.warehouseDropdownOpen = false;
+      this.syncWarehouseQuery(this.warehouseId);
       this.modalOpen = true;
     },
     openEdit(id, name, code, type, parentId, whId, brId, stockHolding, active, addr, notes) {
@@ -54,83 +97,83 @@
       this.isActive = active;
       this.address = addr || '';
       this.notes = notes || '';
+      this.warehouseDropdownOpen = false;
+      this.syncWarehouseQuery(this.warehouseId);
       this.modalOpen = true;
     }
   }"
   class="space-y-6 w-full"
 >
-  <!-- Header -->
+  <!-- Header & Actions -->
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[var(--border)] pb-4">
     <div>
-      <h1 class="text-xl font-bold text-[var(--text)]">{% trans "Storage Locations & Bins" %}</h1>
-      <p class="text-xs text-[var(--text-muted)] mt-1">
-        {% trans "Unified hierarchy of facilities, zones, aisles, racks, shelves, and storage bins." %}
+      <h1 class="text-xl font-bold text-ink">{% trans "Storage Locations & Bins" %}</h1>
+      <p class="text-xs text-muted mt-1">
+        {% trans "Unified hierarchy of facilities, storage zones, aisles, racks, shelves, and bins." %}
       </p>
     </div>
-    {% if can_manage %}
-      <div class="flex items-center gap-2.5">
-        <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5 text-xs">
-          <button
-            type="button"
-            @click="viewMode = 'table'"
-            :class="viewMode === 'table' ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold' : 'text-[var(--text-muted)]'"
-            class="px-2.5 py-1 rounded-md transition-colors"
-          >
-            {% trans "Table" %}
-          </button>
-          <button
-            type="button"
-            @click="viewMode = 'tree'"
-            :class="viewMode === 'tree' ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold' : 'text-[var(--text-muted)]'"
-            class="px-2.5 py-1 rounded-md transition-colors"
-          >
-            {% trans "Hierarchy tree" %}
-          </button>
-        </div>
+    <div class="flex items-center gap-2.5 flex-wrap">
+      <div class="wh-view-mode-capsule inline-flex items-center text-xs font-semibold">
+        <button
+          type="button"
+          @click="expandAll()"
+          class="wh-toggle-inactive px-3 py-1.5 rounded-lg transition cursor-pointer"
+        >
+          {% trans "Expand All" %}
+        </button>
+        <button
+          type="button"
+          @click="collapseAll()"
+          class="wh-toggle-inactive px-3 py-1.5 rounded-lg transition cursor-pointer"
+        >
+          {% trans "Collapse All" %}
+        </button>
+      </div>
+      {% if can_manage %}
         <button
           type="button"
           @click="openCreate()"
-          class="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--brand-600)] text-white hover:bg-[var(--brand-700)] transition-colors shadow-xs"
+          class="wh-btn-header bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer inline-flex items-center gap-1.5"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-          {% trans "Create location" %}
+          {% trans "Create Storage" %}
         </button>
-      </div>
-    {% endif %}
+      {% endif %}
+    </div>
   </div>
 
-  <!-- Metrics -->
-  <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
-    <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xs">
-      <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-subtle)]">{% trans "Total locations" %}</div>
-      <div class="text-2xl font-bold text-[var(--text)] mt-1">{{ total_locations }}</div>
-      <div class="text-[11px] text-[var(--text-muted)] mt-0.5">{% trans "Physical & logical nodes" %}</div>
+  <!-- Metrics Strip -->
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+    <div class="wh-vibrant-card wh-tint-slate p-4 rounded-2xl border-0">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-subtle">{% trans "Facilities" %}</div>
+      <div class="text-2xl font-bold text-ink mt-1">{{ total_facilities|default:facilities_tree|length }}</div>
+      <div class="text-[11px] text-muted mt-0.5">{% trans "Warehouses & branches" %}</div>
     </div>
-    <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xs">
-      <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-subtle)]">{% trans "Sellable storage" %}</div>
-      <div class="text-2xl font-bold text-indigo-600 mt-1">{{ sellable_locations_count }}</div>
-      <div class="text-[11px] text-[var(--text-muted)] mt-0.5">{% trans "Active for retail outlet sales" %}</div>
+    <div class="wh-vibrant-card wh-tint-slate p-4 rounded-2xl border-0">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-subtle">{% trans "Total Locations" %}</div>
+      <div class="text-2xl font-bold text-ink mt-1">{{ total_locations }}</div>
+      <div class="text-[11px] text-muted mt-0.5">{% trans "Zones & sub-locations" %}</div>
     </div>
-    <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xs">
-      <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-subtle)]">{% trans "Goods & ingredients" %}</div>
-      <div class="text-2xl font-bold text-amber-600 mt-1">{{ internal_locations_count }}</div>
-      <div class="text-[11px] text-[var(--text-muted)] mt-0.5">{% trans "Operational/supplies (not for sale)" %}</div>
+    <div class="wh-vibrant-card wh-tint-slate p-4 rounded-2xl border-0">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-subtle">{% trans "Sellable Storage" %}</div>
+      <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{{ sellable_locations_count }}</div>
+      <div class="text-[11px] text-muted mt-0.5">{% trans "Direct sales channel" %}</div>
     </div>
-    <div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xs">
-      <div class="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-subtle)]">{% trans "Stock-holding bins" %}</div>
-      <div class="text-2xl font-bold text-emerald-600 mt-1">{{ stock_holding_count }}</div>
-      <div class="text-[11px] text-[var(--text-muted)] mt-0.5">{% trans "Direct physical inventory targets" %}</div>
+    <div class="wh-vibrant-card wh-tint-slate p-4 rounded-2xl border-0">
+      <div class="text-[11px] font-semibold uppercase tracking-wider text-subtle">{% trans "Holding Bins" %}</div>
+      <div class="text-2xl font-bold text-cyan-600 dark:text-cyan-400 mt-1">{{ stock_holding_count }}</div>
+      <div class="text-[11px] text-muted mt-0.5">{% trans "Physical stock storage" %}</div>
     </div>
   </div>
 
   <!-- Filter Bar -->
-  <form method="get" class="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex flex-wrap items-center gap-3">
+  <form method="get" class="wh-vibrant-card wh-tint-slate p-4 rounded-2xl border-0 flex flex-wrap items-center gap-3">
     <div class="flex-1 min-w-[200px]">
       <input
         type="text"
         name="q"
         value="{{ search_query }}"
-        placeholder="{% trans "Search location name or code..." %}"
+        placeholder="{% trans "Search location name, code, or path..." %}"
         class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
       />
     </div>
@@ -141,10 +184,10 @@
         class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)]"
       >
         <option value="">{% trans "All storage types" %}</option>
-        <option value="sellable" {% if selected_storage == "sellable" %}selected{% endif %}>🛍️ {% trans "Sellable (Outlets)" %}</option>
-        <option value="internal_use" {% if selected_storage == "internal_use" %}selected{% endif %}>📦 {% trans "Internal Only (Not for Sale)" %}</option>
+        <option value="sellable" {% if selected_storage == "sellable" %}selected{% endif %}>{% trans "Sellable" %}</option>
+        <option value="internal_use" {% if selected_storage == "internal_use" %}selected{% endif %}>{% trans "Internal Only" %}</option>
         {% for st in storage_types %}
-          <option value="{{ st.code }}" {% if selected_storage == st.code %}selected{% endif %}>{{ st.name }} ({% if st.can_sell %}{% trans "Can Sell" %}{% else %}{% trans "Internal" %}{% endif %})</option>
+          <option value="{{ st.code }}" {% if selected_storage == st.code %}selected{% endif %}>{{ st.name }}</option>
         {% endfor %}
       </select>
     </div>
@@ -173,319 +216,430 @@
       </select>
     </div>
     <div class="flex items-center gap-2">
-      <button type="submit" class="px-3 py-2 text-xs font-semibold rounded-lg bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)]">
+      <button type="submit" class="wh-btn-section bg-cyan-600 hover:bg-cyan-700 text-white transition cursor-pointer">
         {% trans "Filter" %}
       </button>
       {% if search_query or selected_warehouse or selected_branch or selected_storage %}
-        <a href="{% url 'warehouses:location_list' %}" class="text-xs text-[var(--brand-600)] hover:underline">
+        <a href="{% url 'warehouses:location_list' %}" class="text-xs font-semibold text-[var(--link)] hover:underline px-2">
           {% trans "Clear" %}
         </a>
       {% endif %}
     </div>
   </form>
 
-  <!-- Table View -->
-  <div x-show="viewMode === 'table'" class="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden shadow-xs">
-    <div class="overflow-x-auto">
-      <table class="w-full text-left text-xs text-[var(--text)]">
-        <thead class="bg-[var(--surface-2)] text-[var(--text-subtle)] font-semibold border-b border-[var(--border)]">
-          <tr>
-            <th class="px-4 py-3">{% trans "Location path" %}</th>
-            <th class="px-4 py-3">{% trans "Code" %}</th>
-            <th class="px-4 py-3">{% trans "Storage zone" %}</th>
-            <th class="px-4 py-3">{% trans "Type" %}</th>
-            <th class="px-4 py-3">{% trans "Warehouse" %}</th>
-            <th class="px-4 py-3">{% trans "Stock holding" %}</th>
-            <th class="px-4 py-3">{% trans "Status" %}</th>
-            <th class="px-4 py-3 text-right">{% trans "Actions" %}</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-[var(--border)]">
-          {% for loc in locations %}
-            <tr class="hover:bg-[var(--surface-2)]/60 transition-colors">
-              <td class="px-4 py-3">
-                <div class="font-medium text-[var(--text)]">{{ loc.full_path }}</div>
-                {% if loc.parent %}
-                  <div class="text-[11px] text-[var(--text-muted)]">↳ {% trans "under" %} {{ loc.parent.name }}</div>
-                {% endif %}
-              </td>
-              <td class="px-4 py-3 font-mono text-[var(--text-muted)]">{{ loc.code|default:"—" }}</td>
-              <td class="px-4 py-3">
-                {% if loc.can_sell %}
-                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    {{ loc.custom_storage_type.name|default:_("Sellable (Outlets)") }}
-                  </span>
-                {% else %}
-                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                    {{ loc.custom_storage_type.name|default:_("Internal Only") }}
-                  </span>
-                {% endif %}
-              </td>
-              <td class="px-4 py-3">
-                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-[var(--surface-2)] text-[var(--text)] border border-[var(--border)]">
-                  {{ loc.get_location_type_display }}
-                </span>
-              </td>
-              <td class="px-4 py-3 text-[var(--text-muted)]">{{ loc.warehouse.name|default:"—" }}</td>
-              <td class="px-4 py-3">
-                {% if loc.is_stock_holding %}
-                  <span class="text-emerald-600 font-semibold text-xs">✓ {% trans "Yes" %}</span>
-                {% else %}
-                  <span class="text-[var(--text-subtle)] text-xs">✗ {% trans "Virtual" %}</span>
-                {% endif %}
-              </td>
-              <td class="px-4 py-3">
-                {% if loc.is_active %}
-                  <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    {% trans "Active" %}
-                  </span>
-                {% else %}
-                  <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">
-                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                    {% trans "Inactive" %}
-                  </span>
-                {% endif %}
-              </td>
-              <td class="px-4 py-3 text-right">
-                {% if can_manage %}
-                  <div class="inline-flex items-center gap-2">
-                    <button
-                      type="button"
-                      @click="openCreate('{{ loc.pk }}', '{{ loc.warehouse_id|default:'' }}', '{{ loc.branch_id|default:'' }}')"
-                      title="{% trans "Add sub-location / bin under this node" %}"
-                      class="p-1 rounded text-[var(--text-muted)] hover:text-[var(--brand-600)] hover:bg-[var(--surface-2)]"
-                    >
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-                    </button>
-                    <button
-                      type="button"
-                      @click="openEdit('{{ loc.pk }}', '{{ loc.name|escapejs }}', '{{ loc.code|default:''|escapejs }}', '{{ loc.location_type }}', '{{ loc.parent_id|default:'' }}', '{{ loc.warehouse_id|default:'' }}', '{{ loc.branch_id|default:'' }}', {{ loc.is_stock_holding|lower }}, {{ loc.is_active|lower }}, '{{ loc.address|default:''|escapejs }}', '{{ loc.notes|default:''|escapejs }}')"
-                      class="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
-                    >
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                    </button>
-                    <form method="post" class="inline" onsubmit="return confirm('{% trans "Deactivate this location node?" %}');">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="delete" />
-                      <input type="hidden" name="location_id" value="{{ loc.pk }}" />
-                      <button type="submit" class="p-1 rounded text-[var(--text-muted)] hover:text-red-600 hover:bg-red-50">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                      </button>
-                    </form>
-                  </div>
-                {% endif %}
-              </td>
-            </tr>
-          {% empty %}
-            <tr>
-              <td colspan="7" class="px-4 py-8 text-center text-[var(--text-muted)]">
-                {% trans "No inventory locations found." %}
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
+  <!-- HIERARCHICAL TREE EXPLORER (ONLY) -->
+  <div class="space-y-5">
+    {% for fac in facilities_tree %}
+      <div
+        class="wh-vibrant-card wh-tint-slate rounded-2xl p-5 space-y-4 border-0"
+        x-data="{ facilityKey: '{{ fac.facility_type }}_{{ fac.id }}' }"
+      >
+        <!-- Level 1: Facility Container Header -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]/60">
+          <div class="flex items-center gap-3">
+            <button
+              type="button"
+              @click="toggleFacility(facilityKey)"
+              aria-label="{% trans 'Toggle facility' %}"
+              class="w-7 h-7 rounded-lg bg-[var(--surface-2)] flex items-center justify-center text-[var(--text)] transition cursor-pointer hover:bg-[var(--border)] shrink-0"
+            >
+              <svg
+                class="w-4 h-4 transition-transform duration-200"
+                :class="isFacilityCollapsed(facilityKey) ? '-rotate-90' : 'rotate-0'"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                viewBox="0 0 24 24"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+              </svg>
+            </button>
 
-  <!-- Hierarchy Tree View -->
-  <div x-show="viewMode === 'tree'" class="p-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xs">
-    <h3 class="text-sm font-bold text-[var(--text)] mb-4">{% trans "Facility & Storage Tree Explorer" %}</h3>
-    {% if hierarchy %}
-      <div class="space-y-2">
-        {% for node in hierarchy %}
-          <div class="border border-[var(--border)]/70 rounded-xl p-3 bg-[var(--surface-1)]">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <svg class="w-4 h-4 text-[var(--brand-600)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                <span class="font-bold text-sm text-[var(--text)]">{{ node.name }}</span>
-                <span class="text-xs font-mono text-[var(--text-muted)]">({{ node.code|default:"—" }})</span>
-                <span class="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-[var(--surface-2)] text-[var(--text-subtle)]">{{ node.location_type_display }}</span>
-              </div>
-              {% if can_manage %}
-                <button
-                  type="button"
-                  @click="openCreate('{{ node.id }}', '{{ node.warehouse_id|default:'' }}', '{{ node.branch_id|default:'' }}')"
-                  class="text-xs text-[var(--brand-600)] hover:underline font-semibold"
-                >
-                  + {% trans "Add sub-location" %}
-                </button>
+            <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 {% if fac.facility_type == 'warehouse' %}bg-cyan-100 text-cyan-800 dark:bg-cyan-950/80 dark:text-cyan-300{% elif fac.facility_type == 'branch' %}bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300{% else %}bg-[var(--surface-2)] text-[var(--text-muted)]{% endif %}">
+              {% if fac.facility_type == 'warehouse' %}
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21V7l9-4 9 4v14M9 21V11h6v10"/></svg>
+              {% elif fac.facility_type == 'branch' %}
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5"/></svg>
+              {% else %}
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
               {% endif %}
-            </div>
+            </span>
 
-            {% if node.children %}
-              <div class="mt-3 ml-6 pl-3 border-l-2 border-[var(--border)] space-y-2">
-                {% for child in node.children %}
-                  <div class="flex items-center justify-between text-xs py-1">
-                    <div class="flex items-center gap-2">
-                      <span class="w-2 h-2 rounded-full bg-[var(--brand-400)]"></span>
-                      <span class="font-medium text-[var(--text)]">{{ child.name }}</span>
-                      <span class="font-mono text-[var(--text-muted)]">{{ child.code }}</span>
-                      <span class="text-[10px] px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[var(--text-subtle)]">{{ child.location_type_display }}</span>
-                    </div>
-                    {% if can_manage %}
-                      <button
-                        type="button"
-                        @click="openCreate('{{ child.id }}', '{{ child.warehouse_id|default:'' }}', '{{ child.branch_id|default:'' }}')"
-                        class="text-[11px] text-[var(--brand-600)] hover:underline"
-                      >
-                        + {% trans "Add bin" %}
-                      </button>
-                    {% endif %}
-                  </div>
-                  {% if child.children %}
-                    <div class="ml-6 pl-3 border-l border-[var(--border)] space-y-1">
-                      {% for sub in child.children %}
-                        <div class="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5 py-0.5">
-                          <span>↳</span>
-                          <span class="font-medium text-[var(--text)]">{{ sub.name }}</span>
-                          <span class="font-mono">({{ sub.code }})</span>
-                        </div>
-                      {% endfor %}
-                    </div>
-                  {% endif %}
-                {% endfor %}
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                {% if fac.facility_type == 'warehouse' %}
+                  <a href="{% url 'warehouses:detail' warehouse_id=fac.id %}#storage" class="text-sm font-bold text-ink hover:text-[var(--link)] transition-colors">
+                    {{ fac.name }}
+                  </a>
+                {% elif fac.facility_type == 'branch' %}
+                  <a href="{% url 'warehouses:branch_detail' branch_id=fac.id %}#warehouses" class="text-sm font-bold text-ink hover:text-[var(--link)] transition-colors">
+                    {{ fac.name }}
+                  </a>
+                {% else %}
+                  <span class="text-sm font-bold text-ink">{{ fac.name }}</span>
+                {% endif %}
+
+                {% if fac.code %}
+                  <span class="font-mono text-xs px-2 py-0.5 rounded-md bg-[var(--surface-2)] text-[var(--text)] font-bold">
+                    {{ fac.code }}
+                  </span>
+                {% endif %}
+
+                {% if fac.facility_type == 'warehouse' and fac.warehouse_type_display %}
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-100 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300 uppercase tracking-wider">
+                    {{ fac.warehouse_type_display }}
+                  </span>
+                {% elif fac.facility_type == 'branch' and fac.is_headquarters %}
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 uppercase tracking-wider">
+                    {% trans "Headquarters" %}
+                  </span>
+                {% endif %}
               </div>
-            {% endif %}
+              <p class="text-[11px] text-muted mt-0.5">
+                {{ fac.total_locations }} {% trans "locations mapped" %} • {{ fac.total_bins }} {% trans "physical stock bins" %}
+              </p>
+            </div>
           </div>
-        {% endfor %}
-      </div>
-    {% else %}
-      <p class="text-xs text-[var(--text-muted)]">{% trans "No location hierarchy mapped yet." %}</p>
-    {% endif %}
-  </div>
 
-  <!-- Create/Edit Modal -->
-  <div
-    x-show="modalOpen"
-    x-cloak
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
-  >
-    <div
-      @click.away="modalOpen = false"
-      class="w-full max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
-    >
-      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
-        <h3 class="text-base font-bold text-[var(--text)]" x-text="isEdit ? '{% trans "Edit location" %}' : '{% trans "Create location" %}'"></h3>
-        <button type="button" @click="modalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)] text-lg">✕</button>
-      </div>
-
-      <form method="post" class="space-y-4">
-        {% csrf_token %}
-        <input type="hidden" name="location_id" :value="locId" />
-
-        <div>
-          <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Location name" %} *</label>
-          <input
-            type="text"
-            name="name"
-            x-model="name"
-            required
-            placeholder="{% trans "e.g. Zone B, Aisle 4, Bin 12" %}"
-            class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
-          />
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
+        <!-- Level 2 & 3: Facility Partitions & Recursive Bins -->
+        <div x-show="!isFacilityCollapsed(facilityKey)" class="space-y-3.5 pt-1">
+          {% for root in fac.nodes %}
+            <div class="wh-storage-partition-card rounded-2xl p-4 sm:p-5 space-y-3 border-0">
+              <!-- Partition (Zone) Header -->
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-[var(--border)]/50">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 {% if root.storage_type == 'sellable' or root.can_sell %}bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300{% elif root.storage_type == 'internal_use' or not root.can_sell %}bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300{% else %}bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300{% endif %}">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                  </span>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-xs font-bold text-ink truncate">
+                        {{ root.title|default:root.name }}
+                      </span>
+                      {% if root.code %}
+                        <span class="font-mono text-[11px] px-2 py-0.5 rounded-md bg-[var(--surface-2)] text-[var(--text)] font-bold">
+                          {{ root.code }}
+                        </span>
+                      {% endif %}
+                      {% if root.storage_type == 'sellable' or root.can_sell %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 uppercase tracking-wider">
+                          {% trans "Sellable Channel" %}
+                        </span>
+                      {% elif root.storage_type == 'internal_use' or not root.can_sell %}
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300 uppercase tracking-wider">
+                          {% trans "Internal Use" %}
+                        </span>
+                      {% endif %}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                  <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--surface-2)] text-[var(--text)] font-mono">
+                    {{ root.descendant_count }} {% trans "nodes" %}
+                  </span>
+                  {% if can_manage %}
+                    <button
+                      type="button"
+                      @click="openEdit('{{ root.id }}', '{{ root.name|escapejs }}', '{{ root.code|default:''|escapejs }}', '{{ root.location_type }}', '{{ root.parent_id|default:'' }}', '{% if fac.facility_type == 'warehouse' %}{{ fac.id }}{% endif %}', '{% if fac.facility_type == 'branch' %}{{ fac.id }}{% endif %}', {{ root.is_stock_holding|lower }}, {{ root.is_active|lower }}, '{{ root.address|default:''|escapejs }}', '{{ root.notes|default:''|escapejs }}')"
+                      class="h-7 px-2.5 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--border)] text-[var(--text)] font-semibold text-xs transition cursor-pointer inline-flex items-center gap-1"
+                      title="{% trans 'Edit storage' %}"
+                    >
+                      <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                    </button>
+                  {% endif %}
+                </div>
+              </div>
+
+              <!-- Nested Children (Aisles / Racks / Shelves / Bins) -->
+              {% if root.children %}
+                <div class="space-y-1.5 pt-1">
+                  {% for child in root.children %}
+                    {% if fac.facility_type == 'warehouse' %}
+                      {% include "warehouses/partials/_location_tree_node.html" with node=child depth=2 facility_wh_id=fac.id facility_br_id="" %}
+                    {% elif fac.facility_type == 'branch' %}
+                      {% include "warehouses/partials/_location_tree_node.html" with node=child depth=2 facility_wh_id="" facility_br_id=fac.id %}
+                    {% else %}
+                      {% include "warehouses/partials/_location_tree_node.html" with node=child depth=2 facility_wh_id="" facility_br_id="" %}
+                    {% endif %}
+                  {% endfor %}
+                </div>
+              {% else %}
+                <div class="border-s-2 border-dashed border-[var(--border)] ms-4 ps-4 py-2">
+                  <span class="text-xs text-muted italic">
+                    {% trans "No sub-locations or bins created under this partition yet." %}
+                  </span>
+                </div>
+              {% endif %}
+            </div>
+          {% empty %}
+            <div class="p-6 text-center text-xs text-muted rounded-xl bg-[var(--surface-2)]">
+              {% trans "No storage partitions found for this facility." %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% empty %}
+      <div class="wh-vibrant-card wh-tint-slate p-10 text-center text-xs text-muted rounded-2xl border-0">
+        {% trans "No facilities or locations match the specified criteria." %}
+      </div>
+    {% endfor %}
+  </div>
+
+  <!-- Create/Edit Modal (teleported to body so backdrop covers top navbar & sidebar cleanly) -->
+  <template x-teleport="body">
+    <div
+      x-show="modalOpen"
+      x-cloak
+      style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+      class="fixed inset-0 flex items-center justify-center p-4 backdrop-blur-xs"
+    >
+      <div
+        @click.away="modalOpen = false"
+        class="wh-vibrant-card wh-tint-slate w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5"
+      >
+        <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+          <h3 class="text-base font-bold text-ink">
+            <span x-text="isEdit ? '{% trans "Edit Storage" %}' : '{% trans "Create Warehouse Storage Type" %}'"></span>
+          </h3>
+          <div
+            role="button"
+            tabindex="0"
+            @click="modalOpen = false"
+            @keydown.enter.prevent="modalOpen = false"
+            aria-label="{% trans 'Close' %}"
+            class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </div>
+        </div>
+
+        <!-- Create Warehouse Storage Type Form -->
+        <form
+          x-show="!isEdit"
+          method="post"
+          action="{% url 'warehouses:location_list' %}"
+          @submit="if (!warehouseId) { $event.preventDefault(); warehouseDropdownOpen = true; }"
+          class="space-y-4"
+        >
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_storage_type" />
+          <input type="hidden" name="warehouse_id" :value="warehouseId" />
+
+          <div class="relative" @click.away="warehouseDropdownOpen = false">
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Warehouse" %} <span class="text-rose-500">*</span></label>
+            <div class="relative">
+              <input
+                type="text"
+                x-model="warehouseQuery"
+                @focus="warehouseDropdownOpen = true"
+                @click="warehouseDropdownOpen = true"
+                @input="warehouseDropdownOpen = true; warehouseId = ''"
+                placeholder="{% trans "Select or search warehouse..." %}"
+                autocomplete="off"
+                required
+                style="padding-inline-start: 0.875rem !important; padding-inline-end: 2.5rem !important;"
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+              />
+              <span
+                class="pointer-events-none absolute flex items-center text-[var(--text-muted)]"
+                style="inset-inline-end: 0.875rem; top: 50%; transform: translateY(-50%);"
+              >
+                <svg class="w-4 h-4 transition-transform duration-150" :class="warehouseDropdownOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+              </span>
+            </div>
+            <div
+              x-show="warehouseDropdownOpen"
+              x-cloak
+              style="background-color: var(--surface);"
+              class="absolute z-50 mt-1.5 w-full max-h-52 overflow-y-auto rounded-xl border border-[var(--border)] shadow-xl p-1.5 space-y-0.5"
+            >
+              <template x-for="wh in filteredWarehouses" :key="wh.id">
+                <div
+                  role="option"
+                  tabindex="0"
+                  @click="selectWarehouse(wh)"
+                  @keydown.enter.prevent="selectWarehouse(wh)"
+                  class="w-full text-start px-3 py-2 rounded-lg text-xs hover:bg-[var(--surface-2)] flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                  :class="warehouseId === String(wh.id) ? 'bg-[var(--surface-2)] font-bold text-[var(--brand-600)]' : 'text-[var(--text)]'"
+                >
+                  <span x-text="wh.name" class="truncate"></span>
+                  <span x-show="wh.code" x-text="wh.code" class="font-mono text-[11px] text-[var(--text-muted)] shrink-0"></span>
+                </div>
+              </template>
+              <div x-show="filteredWarehouses.length === 0" class="px-3 py-2.5 text-xs text-[var(--text-muted)] italic">
+                {% trans "No matching warehouses found." %}
+              </div>
+            </div>
+          </div>
+
           <div>
-            <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Location code" %}</label>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Storage name" %} <span class="text-rose-500">*</span></label>
+            <input
+              type="text"
+              name="name"
+              x-model="name"
+              required
+              placeholder="{% trans "e.g. Cold Room, Front Display, Raw Materials" %}"
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Storage code" %} <span class="text-rose-500">*</span></label>
             <input
               type="text"
               name="code"
               x-model="code"
-              placeholder="{% trans "e.g. LOC-ZB-04" %}"
-              class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)]"
+              required
+              placeholder="{% trans "E.G. COLD-01, DISPLAY, RAW-MAT" %}"
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+              class="w-full text-xs font-mono uppercase rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
             />
           </div>
+
+          <div class="space-y-3 pt-3 border-t border-[var(--border)]/50">
+            <label class="flex items-start gap-2.5 cursor-pointer">
+              <input type="checkbox" name="can_sell" x-model="stCanSell" class="mt-0.5 rounded text-[var(--brand-600)] shrink-0" />
+              <div class="space-y-0.5">
+                <span class="block text-xs font-semibold text-ink">{% trans "Can sell products from this storage" %}</span>
+                <span class="block text-[11px] leading-relaxed text-muted">
+                  {% trans "Allows retail branches, POS checkouts, and customer invoices to draw inventory from here." %}
+                </span>
+              </div>
+            </label>
+
+            <label x-show="stCanSell" class="flex items-center gap-2.5 cursor-pointer">
+              <input type="checkbox" name="is_default_sellable" x-model="stDefault" class="rounded text-[var(--brand-600)] shrink-0" />
+              <span class="text-xs font-medium text-ink">{% trans "Set as default sales source for this warehouse" %}</span>
+            </label>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button
+              type="button"
+              @click="modalOpen = false"
+              class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer"
+            >
+              {% trans "Cancel" %}
+            </button>
+            <button
+              type="submit"
+              class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              {% trans "Create" %}
+            </button>
+          </div>
+        </form>
+
+        <!-- Edit Existing Node Form -->
+        <form x-show="isEdit" method="post" action="{% url 'warehouses:location_list' %}" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="update" />
+          <input type="hidden" name="location_id" :value="locId" />
+          <input type="hidden" name="is_stock_holding" value="on" />
+          <input type="hidden" name="is_active" value="on" />
+          <input type="hidden" name="code" :value="code" />
+          <input type="hidden" name="warehouse_id" :value="warehouseId" />
+          <input type="hidden" name="branch_id" :value="branchId" />
+          <input type="hidden" name="parent_id" :value="parentId" />
+
           <div>
-            <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Type" %} *</label>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Storage name" %} <span class="text-rose-500">*</span></label>
+            <input
+              type="text"
+              name="name"
+              x-model="name"
+              required
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Type of storage" %} <span class="text-rose-500">*</span></label>
             <select
               name="location_type"
               x-model="locationType"
-              class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)]"
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 2rem !important;"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)]"
             >
-              <option value="central_warehouse">{% trans "Central Warehouse" %}</option>
-              <option value="regional_warehouse">{% trans "Regional Warehouse" %}</option>
-              <option value="branch_warehouse">{% trans "Branch Warehouse" %}</option>
-              <option value="retail_outlet">{% trans "Retail Outlet" %}</option>
-              <option value="sub_location">{% trans "Sub-Location / Zone / Shelf / Bin" %}</option>
-              <option value="transit">{% trans "In-Transit Virtual Location" %}</option>
-              <option value="quarantine">{% trans "Quarantine / Inspection" %}</option>
-              <option value="damaged">{% trans "Damaged Goods Storage" %}</option>
+              <option value="sub_location">{% trans "Storage Bin / Sub-location" %}</option>
+              <option value="aisle">{% trans "Aisle" %}</option>
+              <option value="rack">{% trans "Pallet Rack" %}</option>
+              <option value="shelf">{% trans "Shelf Tier" %}</option>
+              <option value="central_warehouse">{% trans "Facility Storage Partition" %}</option>
+              <option value="intransit">{% trans "In-Transit Staging" %}</option>
             </select>
           </div>
-        </div>
 
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Warehouse" %}</label>
-            <select
-              name="warehouse_id"
-              x-model="warehouseId"
-              class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)]"
+          <div class="relative" @click.away="warehouseDropdownOpen = false">
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Warehouse" %}</label>
+            <div class="relative">
+              <input
+                type="text"
+                x-model="warehouseQuery"
+                @focus="warehouseDropdownOpen = true"
+                @click="warehouseDropdownOpen = true"
+                @input="warehouseDropdownOpen = true; warehouseId = ''"
+                placeholder="{% trans "Select or search warehouse..." %}"
+                autocomplete="off"
+                style="padding-inline-start: 0.875rem !important; padding-inline-end: 2.5rem !important;"
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+              />
+              <span
+                class="pointer-events-none absolute flex items-center text-[var(--text-muted)]"
+                style="inset-inline-end: 0.875rem; top: 50%; transform: translateY(-50%);"
+              >
+                <svg class="w-4 h-4 transition-transform duration-150" :class="warehouseDropdownOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+              </span>
+            </div>
+            <div
+              x-show="warehouseDropdownOpen"
+              x-cloak
+              style="background-color: var(--surface);"
+              class="absolute z-50 mt-1.5 w-full max-h-52 overflow-y-auto rounded-xl border border-[var(--border)] shadow-xl p-1.5 space-y-0.5"
             >
-              <option value="">{% trans "None" %}</option>
-              {% for wh in warehouses %}
-                <option value="{{ wh.pk }}">{{ wh.name }}</option>
-              {% endfor %}
-            </select>
+              <template x-for="wh in filteredWarehouses" :key="wh.id">
+                <div
+                  role="option"
+                  tabindex="0"
+                  @click="selectWarehouse(wh)"
+                  @keydown.enter.prevent="selectWarehouse(wh)"
+                  class="w-full text-start px-3 py-2 rounded-lg text-xs hover:bg-[var(--surface-2)] flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                  :class="warehouseId === String(wh.id) ? 'bg-[var(--surface-2)] font-bold text-[var(--brand-600)]' : 'text-[var(--text)]'"
+                >
+                  <span x-text="wh.name" class="truncate"></span>
+                  <span x-show="wh.code" x-text="wh.code" class="font-mono text-[11px] text-[var(--text-muted)] shrink-0"></span>
+                </div>
+              </template>
+              <div x-show="filteredWarehouses.length === 0" class="px-3 py-2.5 text-xs text-[var(--text-muted)] italic">
+                {% trans "No matching warehouses found." %}
+              </div>
+            </div>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Parent location" %}</label>
-            <select
-              name="parent_id"
-              x-model="parentId"
-              class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)]"
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button
+              type="button"
+              @click="modalOpen = false"
+              class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer"
             >
-              <option value="">{% trans "Root (No parent)" %}</option>
-              {% for l in locations %}
-                <option value="{{ l.pk }}">{{ l.full_path }}</option>
-              {% endfor %}
-            </select>
+              {% trans "Cancel" %}
+            </button>
+            <button
+              type="submit"
+              class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              {% trans "Save" %}
+            </button>
           </div>
-        </div>
-
-        <div class="flex items-center gap-4 pt-1">
-          <label class="flex items-center gap-2 text-xs font-medium text-[var(--text)] cursor-pointer">
-            <input type="checkbox" name="is_stock_holding" x-model="isStockHolding" class="rounded text-[var(--brand-600)]" />
-            {% trans "Stock-holding location" %}
-          </label>
-          <label class="flex items-center gap-2 text-xs font-medium text-[var(--text)] cursor-pointer">
-            <input type="checkbox" name="is_active" x-model="isActive" class="rounded text-[var(--brand-600)]" />
-            {% trans "Active" %}
-          </label>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Physical address" %}</label>
-          <textarea
-            name="address"
-            x-model="address"
-            rows="2"
-            class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)]"
-          ></textarea>
-        </div>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
-          <button
-            type="button"
-            @click="modalOpen = false"
-            class="px-4 py-2 text-xs font-semibold rounded-lg border border-[var(--border)] text-[var(--text)] hover:bg-[var(--surface-2)]"
-          >
-            {% trans "Cancel" %}
-          </button>
-          <button
-            type="submit"
-            class="px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--brand-600)] text-white hover:bg-[var(--brand-700)]"
-            x-text="isEdit ? '{% trans "Save changes" %}' : '{% trans "Create location" %}'"
-          ></button>
-        </div>
-      </form>
+        </form>
+      </div>
     </div>
-  </div>
+  </template>
 </div>
 {% endblock %}
-

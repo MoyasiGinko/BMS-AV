@@ -1,0 +1,87 @@
+{% load i18n %}
+<div class="space-y-1.5 {% if depth > 1 %}ms-4 sm:ms-6 border-s-2 border-[var(--border)] ps-3 sm:ps-4{% endif %}">
+  <div class="wh-bin-row flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl transition-colors border-0">
+    <div class="flex items-center gap-2.5 min-w-0">
+      {% if depth > 1 %}
+        <span class="text-[var(--text-subtle)] font-mono text-xs select-none shrink-0">└──</span>
+      {% endif %}
+      <span class="w-6 h-6 rounded-lg bg-[var(--surface)] flex items-center justify-center text-[var(--text-muted)] shrink-0">
+        {% if node.is_stock_holding %}
+          <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+        {% else %}
+          <svg class="w-3.5 h-3.5 text-[var(--text-muted)]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+        {% endif %}
+      </span>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-bold text-xs text-[var(--text)] truncate">{{ node.title|default:node.name }}</span>
+          {% if node.code %}
+            <span class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface)] text-[var(--text)] font-bold">
+              {{ node.code }}
+            </span>
+          {% endif %}
+          {% if node.location_type %}
+            <span class="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-[var(--surface-2)] text-[var(--text-muted)]">
+              {{ node.location_type_display }}
+            </span>
+          {% endif %}
+          {% if node.storage_type == 'sellable' or node.can_sell %}
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 uppercase tracking-wider">
+              {% trans "Sellable" %}
+            </span>
+          {% elif node.storage_type == 'internal_use' or not node.can_sell %}
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-800 dark:bg-violet-950/60 dark:text-violet-300 uppercase tracking-wider">
+              {% trans "Internal" %}
+            </span>
+          {% endif %}
+        </div>
+        {% if node.notes %}
+          <p class="text-[11px] text-[var(--text-muted)] font-medium italic mt-0.5 truncate">{{ node.notes }}</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 self-end sm:self-auto shrink-0 pt-1 sm:pt-0">
+      <span class="wh-holding-stock-badge inline-flex items-center gap-1 text-[11px] font-bold font-mono" title="{% trans 'Items held in this location' %}">
+        {{ node.item_count }} {% trans "items" %}{% if node.total_qty %} ({{ node.total_qty_display }}){% endif %}
+      </span>
+      <span class="wh-status-active-badge inline-flex items-center gap-1 text-[11px] font-bold font-mono" title="{% trans 'Stock balance value' %}">
+        {{ node.stock_balance_display }}
+      </span>
+
+      {% if can_manage %}
+        <div class="flex items-center gap-1 ms-2">
+          <button
+            type="button"
+            @click.stop="openEdit('{{ node.id }}', '{{ node.name|escapejs }}', '{{ node.code|default:''|escapejs }}', '{{ node.location_type }}', '{{ node.parent_id|default:'' }}', '{{ node.warehouse_id|default:facility_wh_id|default:'' }}', '{{ node.branch_id|default:facility_br_id|default:'' }}', {{ node.is_stock_holding|lower }}, {{ node.is_active|lower }}, '{{ node.address|default:''|escapejs }}', '{{ node.notes|default:''|escapejs }}')"
+            title="{% trans 'Edit location' %}"
+            class="h-7 px-2.5 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--border)] text-[var(--text)] font-semibold text-xs transition cursor-pointer inline-flex items-center gap-1"
+          >
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+            <span class="hidden sm:inline">{% trans "Edit" %}</span>
+          </button>
+          <form method="post" action="{% url 'warehouses:location_list' %}" class="inline" onsubmit="return confirm('{% trans "Deactivate this location node?" %}');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete" />
+            <input type="hidden" name="location_id" value="{{ node.id }}" />
+            <button
+              type="submit"
+              title="{% trans 'Deactivate location' %}"
+              class="h-7 px-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition cursor-pointer"
+            >
+              ✕
+            </button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if node.children %}
+    <div class="space-y-1.5 pt-1">
+      {% for child in node.children %}
+        {% include "warehouses/partials/_location_tree_node.html" with node=child depth=depth|add:1 facility_wh_id=facility_wh_id facility_br_id=facility_br_id %}
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>

@@ -305,6 +305,21 @@ class Warehouse(TenantModel):
         default=False,
         help_text=_("When enabled, stock transfers to or from this warehouse must be explicitly authorized."),
     )
+    can_be_synced = models.BooleanField(
+        _("can be synchronized"),
+        default=True,
+        help_text=_("Allow retail branches to share this warehouse's inventory in real-time."),
+    )
+    can_be_linked = models.BooleanField(
+        _("can be linked"),
+        default=True,
+        help_text=_("Allow this warehouse to supply stock replenishment transfers to branches."),
+    )
+    can_have_dedicated_branch = models.BooleanField(
+        _("can have dedicated branch"),
+        default=True,
+        help_text=_("Allow this warehouse to be assigned as a branch's exclusive operational facility."),
+    )
     is_active = models.BooleanField(default=True)
 
     @property
@@ -336,16 +351,26 @@ class Warehouse(TenantModel):
 
     @property
     def has_synchronized_branches(self) -> bool:
-        qs = self.warehouse_branches.filter(relationship_type="synchronized")
-        op_id = getattr(self.operational_branch, "id", None) or self.branch_id
+        op_branch = self.operational_branch
+        op_id = getattr(op_branch, "id", None) or self.branch_id
+        qs = BranchWarehouse.all_tenants.filter(
+            warehouse_id=self.pk,
+            relationship_type=BranchWarehouseRelationshipType.SYNCHRONIZED,
+            branch__is_active=True,
+        )
         if op_id:
             qs = qs.exclude(branch_id=op_id)
         return qs.exists()
 
     @property
     def has_linked_branches(self) -> bool:
-        qs = self.warehouse_branches.filter(relationship_type="linked_supply")
-        op_id = getattr(self.operational_branch, "id", None) or self.branch_id
+        op_branch = self.operational_branch
+        op_id = getattr(op_branch, "id", None) or self.branch_id
+        qs = BranchWarehouse.all_tenants.filter(
+            warehouse_id=self.pk,
+            relationship_type=BranchWarehouseRelationshipType.LINKED_SUPPLY,
+            branch__is_active=True,
+        )
         if op_id:
             qs = qs.exclude(branch_id=op_id)
         return qs.exists()
@@ -544,27 +569,25 @@ class BranchWarehouse(TenantModel):
             linked_qs = BranchWarehouse.all_tenants.filter(
                 organization=self.organization,
                 warehouse=self.warehouse,
+                branch=self.branch,
                 relationship_type=BranchWarehouseRelationshipType.LINKED_SUPPLY,
             ).exclude(pk=self.pk)
-            if self.warehouse.branch_id:
-                linked_qs = linked_qs.exclude(branch_id=self.warehouse.branch_id)
             if linked_qs.exists():
                 raise ValidationError(
-                    _("Warehouse '%(wh)s' already has linked supply routes. A warehouse cannot be both synchronized and linked.")
-                    % {"wh": self.warehouse.name}
+                    _("Branch '%(branch)s' is already linked to warehouse '%(wh)s'. A branch cannot be both synchronized and linked to the same warehouse.")
+                    % {"branch": self.branch.name, "wh": self.warehouse.name}
                 )
         elif self.relationship_type == BranchWarehouseRelationshipType.LINKED_SUPPLY:
             sync_qs = BranchWarehouse.all_tenants.filter(
                 organization=self.organization,
                 warehouse=self.warehouse,
+                branch=self.branch,
                 relationship_type=BranchWarehouseRelationshipType.SYNCHRONIZED,
             ).exclude(pk=self.pk)
-            if self.warehouse.branch_id:
-                sync_qs = sync_qs.exclude(branch_id=self.warehouse.branch_id)
             if sync_qs.exists():
                 raise ValidationError(
-                    _("Warehouse '%(wh)s' is configured as a synchronized shared-inventory warehouse. A warehouse cannot be both synchronized and linked.")
-                    % {"wh": self.warehouse.name}
+                    _("Branch '%(branch)s' is already synchronized with warehouse '%(wh)s'. A branch cannot be both synchronized and linked to the same warehouse.")
+                    % {"branch": self.branch.name, "wh": self.warehouse.name}
                 )
 
     def __str__(self) -> str:

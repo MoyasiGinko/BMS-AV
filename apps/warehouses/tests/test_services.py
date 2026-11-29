@@ -486,3 +486,101 @@ def test_create_stock_intake_service(warehouse_env):
     assert movement.quantity == Decimal("100.0000")
     assert movement.unit_cost == Decimal("65.0000")
 
+
+@pytest.mark.django_db
+def test_warehouse_capability_flags_persistence(warehouse_env):
+    org = warehouse_env["org"]
+    wh = wh_services.create_warehouse(
+        organization=org,
+        name="Capability Test Warehouse",
+        code="WH-CAP-01",
+        can_be_synced=False,
+        can_be_linked=True,
+        can_have_dedicated_branch=False,
+    )
+    assert wh.can_be_synced is False
+    assert wh.can_be_linked is True
+    assert wh.can_have_dedicated_branch is False
+
+    updated_wh = wh_services.update_warehouse(
+        warehouse=wh,
+        name="Capability Test Warehouse Updated",
+        can_be_synced=True,
+        can_have_dedicated_branch=True,
+    )
+    assert updated_wh.can_be_synced is True
+    assert updated_wh.can_have_dedicated_branch is True
+
+
+@pytest.mark.django_db
+def test_sync_blocked_when_can_be_synced_false(warehouse_env):
+    org = warehouse_env["org"]
+    branch = warehouse_env["branch"]
+    wh = wh_services.create_warehouse(
+        organization=org,
+        name="No Sync Depot",
+        code="WH-NOSYNC",
+        warehouse_type=WarehouseType.SECONDARY,
+        can_be_synced=False,
+    )
+    with pytest.raises(ValidationError, match="not configured to allow branch synchronization"):
+        wh_services.add_synchronized_branch(
+            organization=org,
+            warehouse=wh,
+            branch=branch,
+        )
+
+
+@pytest.mark.django_db
+def test_link_blocked_when_can_be_linked_false(warehouse_env):
+    org = warehouse_env["org"]
+    user = warehouse_env["user"]
+    # Create a retail branch with dedicated warehouse
+    retail_branch = tenancy_services.create_branch(
+        organization=org,
+        name="Retail Kiosk",
+        code="RET-01",
+        warehouse_name="Retail Stockroom",
+        warehouse_code="WH-RET-01",
+        actor=user,
+    )
+    wh = wh_services.create_warehouse(
+        organization=org,
+        name="No Link Hub",
+        code="WH-NOLINK",
+        warehouse_type=WarehouseType.PRIMARY,
+        can_be_linked=False,
+    )
+    with pytest.raises(ValidationError, match="not configured to allow branch linking"):
+        wh_services.add_linked_branch(
+            organization=org,
+            warehouse=wh,
+            branch=retail_branch,
+        )
+
+
+@pytest.mark.django_db
+def test_dedicate_blocked_when_can_have_dedicated_branch_false(warehouse_env):
+    org = warehouse_env["org"]
+    user = warehouse_env["user"]
+    branch = tenancy_services.create_branch(
+        organization=org,
+        name="Standalone Branch",
+        code="STA-01",
+        actor=user,
+    )
+    wh = wh_services.create_warehouse(
+        organization=org,
+        name="Non-Dedicatable Warehouse",
+        code="WH-NODED",
+        warehouse_type=WarehouseType.SECONDARY,
+        can_have_dedicated_branch=False,
+    )
+    with pytest.raises(ValidationError, match="not configured to have a dedicated branch"):
+        wh_services.assign_operational_branch(
+            organization=org,
+            warehouse=wh,
+            branch=branch,
+        )
+
+

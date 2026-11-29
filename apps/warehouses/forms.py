@@ -57,6 +57,24 @@ class WarehouseForm(forms.Form):
         initial=True,
         widget=forms.CheckboxInput(attrs={"class": "form-checkbox"}),
     )
+    can_be_synced = forms.BooleanField(
+        label=_("Can Be Synchronized"),
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={"class": "form-checkbox"}),
+    )
+    can_be_linked = forms.BooleanField(
+        label=_("Can Be Linked"),
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={"class": "form-checkbox"}),
+    )
+    can_have_dedicated_branch = forms.BooleanField(
+        label=_("Can Have Dedicated Branch"),
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={"class": "form-checkbox"}),
+    )
 
     def clean_warehouse_type(self) -> str:
         return self.cleaned_data.get("warehouse_type") or WarehouseType.PRIMARY

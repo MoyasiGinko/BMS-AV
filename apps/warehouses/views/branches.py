@@ -267,6 +267,14 @@ def _handle_branch_dedicated_assignment(
             messages.error(request, _("Please select a warehouse to assign."))
             return redirect(f"/warehouses/branches/{branch.pk}/#warehouses")
         try:
+            old_dedicated = branch.dedicated_warehouse
+            if old_dedicated and old_dedicated.pk != wh.pk:
+                services.assign_operational_branch(
+                    organization=org,
+                    warehouse=old_dedicated,
+                    branch=None,
+                    actor=request.user,
+                )
             services.assign_operational_branch(
                 organization=org,
                 warehouse=wh,
@@ -464,6 +472,7 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
     if dedicated_wh:
         own_wh_ids.add(dedicated_wh.pk)
     own_wh_ids.update(co_located_ids)
+    own_wh_ids.update(Warehouse.all_tenants.filter(organization=org, branch=branch).values_list("pk", flat=True))
 
     synced_warehouses = (
         BranchWarehouse.all_tenants.filter(
@@ -493,8 +502,6 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
     )
     synced_wh_ids = set(synced_warehouses.values_list("warehouse_id", flat=True))
     linked_wh_ids = set(linked_warehouses.values_list("warehouse_id", flat=True))
-    whs_with_linked_routes = {wh.pk for wh in all_active_warehouses if wh.has_linked_branches}
-    whs_with_sync_routes = {wh.pk for wh in all_active_warehouses if wh.has_synchronized_branches}
 
     # Warehouses without operational branch, not synced or linked
     wh_with_branch_fk = Warehouse.all_tenants.filter(
@@ -509,9 +516,12 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
         wh
         for wh in all_active_warehouses
         if wh.pk not in (wh_with_operational_branch | synced_wh_ids | linked_wh_ids)
+        and wh.can_have_dedicated_branch
         and not wh.is_central
         and wh.warehouse_type not in (WarehouseType.PRIMARY, WarehouseType.INDEPENDENT)
     ]
+    sync_eligible_warehouses = all_active_warehouses
+    link_eligible_warehouses = all_active_warehouses
 
     top_stock_items = []
     if effective_wh:
@@ -555,11 +565,11 @@ def branch_detail_view(request: HttpRequest, branch_id: int) -> HttpResponse:
             "synced_warehouses": synced_warehouses,
             "linked_warehouses": linked_warehouses,
             "all_warehouses": all_active_warehouses,
+            "sync_eligible_warehouses": sync_eligible_warehouses,
+            "link_eligible_warehouses": link_eligible_warehouses,
             "own_wh_ids": own_wh_ids,
             "synced_wh_ids": synced_wh_ids,
             "linked_wh_ids": linked_wh_ids,
-            "whs_with_linked_routes": whs_with_linked_routes,
-            "whs_with_sync_routes": whs_with_sync_routes,
             "available_to_dedicate": available_to_dedicate,
             "top_stock_items": top_stock_items,
             "recent_transfers": recent_transfers,

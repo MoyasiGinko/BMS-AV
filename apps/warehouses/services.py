@@ -95,6 +95,9 @@ def create_warehouse(
     code: str = "",
     is_central: bool = False,
     is_default: bool = False,
+    can_be_synced: bool = True,
+    can_be_linked: bool = True,
+    can_have_dedicated_branch: bool = True,
     can_sell: bool = True,
     can_replenish: bool = True,
     priority: int = 1,
@@ -120,6 +123,9 @@ def create_warehouse(
         warehouse_type=warehouse_type,
         is_central=effective_central,
         is_default=is_default,
+        can_be_synced=can_be_synced,
+        can_be_linked=can_be_linked,
+        can_have_dedicated_branch=can_have_dedicated_branch,
         created_by=actor if getattr(actor, "is_authenticated", False) else None,
     )
 
@@ -142,6 +148,30 @@ def create_warehouse(
     return warehouse
 
 
+def _validate_warehouse_capability_updates(
+    warehouse: Warehouse,
+    can_be_synced: bool | None,
+    can_be_linked: bool | None,
+    can_have_dedicated_branch: bool | None,
+) -> None:
+    """Ensure disabling capabilities does not violate existing active connections."""
+    if can_be_synced is False and warehouse.pk and warehouse.has_synchronized_branches:
+        raise ValidationError(
+            _("Warehouse '%(wh)s' has synchronized branches. Remove them before disabling synchronization capability.")
+            % {"wh": warehouse.name}
+        )
+    if can_be_linked is False and warehouse.pk and warehouse.has_linked_branches:
+        raise ValidationError(
+            _("Warehouse '%(wh)s' has linked supply routes. Remove them before disabling linking capability.")
+            % {"wh": warehouse.name}
+        )
+    if can_have_dedicated_branch is False and warehouse.pk and warehouse.operational_branch:
+        raise ValidationError(
+            _("Warehouse '%(wh)s' is currently assigned to branch '%(branch)s'. Detach the branch before disabling dedicated capability.")
+            % {"wh": warehouse.name, "branch": warehouse.operational_branch.name}
+        )
+
+
 @transaction.atomic
 def update_warehouse(
     *,
@@ -155,6 +185,9 @@ def update_warehouse(
     is_central: bool = False,
     is_default: bool = False,
     is_active: bool = True,
+    can_be_synced: bool | None = None,
+    can_be_linked: bool | None = None,
+    can_have_dedicated_branch: bool | None = None,
     actor: Any = None,
 ) -> Warehouse:
     """Update warehouse attributes and sync storage locations."""
@@ -187,6 +220,10 @@ def update_warehouse(
             is_default=False
         )
 
+    _validate_warehouse_capability_updates(
+        warehouse, can_be_synced, can_be_linked, can_have_dedicated_branch
+    )
+
     warehouse.name = clean_name
     warehouse.code = code.strip().upper()
     if warehouse_type is not None:
@@ -194,6 +231,12 @@ def update_warehouse(
     warehouse.is_central = is_central
     warehouse.is_default = is_default
     warehouse.is_active = is_active
+    if can_be_synced is not None:
+        warehouse.can_be_synced = can_be_synced
+    if can_be_linked is not None:
+        warehouse.can_be_linked = can_be_linked
+    if can_have_dedicated_branch is not None:
+        warehouse.can_have_dedicated_branch = can_have_dedicated_branch
     warehouse.save()
 
     if branch != warehouse.branch:
@@ -565,6 +608,12 @@ def link_warehouse_to_branch(
     if branch.organization_id != organization.pk or warehouse.organization_id != organization.pk:
         raise ValidationError(_("Branch and Warehouse must belong to the same organization."))
 
+    if branch.dedicated_warehouse and branch.dedicated_warehouse.pk == warehouse.pk:
+        raise ValidationError(
+            _("Cannot synchronize warehouse '%(wh)s' because it is already the dedicated warehouse of branch '%(branch)s'.")
+            % {"wh": warehouse.name, "branch": branch.name}
+        )
+
     if is_default:
         BranchWarehouse.all_tenants.filter(
             organization=organization,
@@ -684,6 +733,12 @@ def assign_operational_branch(
         if branch.organization_id != organization.pk or warehouse.organization_id != organization.pk:
             raise ValidationError(_("Branch and Warehouse must belong to the same organization."))
 
+        if not getattr(warehouse, "can_have_dedicated_branch", True):
+            raise ValidationError(
+                _("Warehouse '%(wh)s' is not configured to have a dedicated branch.")
+                % {"wh": warehouse.name}
+            )
+
         # Check if branch is already operational at another warehouse
         existing_wh = (
             Warehouse.all_tenants.filter(
@@ -743,6 +798,11 @@ def assign_operational_branch(
     ).delete()
 
     if branch is not None:
+        BranchWarehouse.all_tenants.filter(
+            organization=organization,
+            branch=branch,
+            warehouse=warehouse,
+        ).delete()
         BranchWarehouseAssignment.all_tenants.filter(
             organization=organization,
             branch=branch,
@@ -754,6 +814,12 @@ def assign_operational_branch(
             is_active=True,
             created_by=actor if getattr(actor, "is_authenticated", False) else None,
         )
+    elif current_op is not None:
+        BranchWarehouse.all_tenants.filter(
+            organization=organization,
+            branch=current_op,
+            warehouse=warehouse,
+        ).delete()
 
     warehouse.branch = branch
     warehouse.save(update_fields=["branch", "updated_at"])
@@ -781,6 +847,13 @@ def add_synchronized_branch(
     if branch.organization_id != organization.pk or warehouse.organization_id != organization.pk:
         raise ValidationError(_("Branch and Warehouse must belong to the same organization."))
 
+    # Constraint: Check warehouse capability
+    if not getattr(warehouse, "can_be_synced", True):
+        raise ValidationError(
+            _("Warehouse '%(wh)s' is not configured to allow branch synchronization.")
+            % {"wh": warehouse.name}
+        )
+
     # Constraint: A Primary central warehouse cannot be synchronized
     if warehouse.warehouse_type in (WarehouseType.PRIMARY, WarehouseType.INDEPENDENT) or warehouse.is_central:
         raise ValidationError(
@@ -789,7 +862,8 @@ def add_synchronized_branch(
 
     # Constraint: Cannot synchronize if the branch is already the operational branch of this warehouse
     current_op = warehouse.branch or getattr(warehouse, "operational_branch", None)
-    if current_op is not None and current_op.pk == branch.pk:
+    is_dedicated = bool(branch.dedicated_warehouse and branch.dedicated_warehouse.pk == warehouse.pk)
+    if (current_op is not None and current_op.pk == branch.pk) or is_dedicated:
         raise ValidationError(
             _("Branch '%(branch)s' is already connected to this warehouse as its operational branch and cannot be synchronized.")
             % {"branch": branch.name}
@@ -800,7 +874,7 @@ def add_synchronized_branch(
         branch=branch, relationship_type=BranchWarehouseRelationshipType.LINKED_SUPPLY
     ).exists():
         raise ValidationError(
-            _("Branch '%(branch)s' is already linked to this warehouse and cannot be synchronized.")
+            _("Branch '%(branch)s' is already linked to this warehouse and cannot be synchronized. A branch cannot be both synchronized and linked.")
             % {"branch": branch.name}
         )
 
@@ -811,18 +885,6 @@ def add_synchronized_branch(
         raise ValidationError(
             _("Branch '%(branch)s' is already synchronized with this warehouse.")
             % {"branch": branch.name}
-        )
-
-    # Constraint: A warehouse cannot be both synchronized and linked
-    linked_routes = warehouse.warehouse_branches.filter(
-        relationship_type=BranchWarehouseRelationshipType.LINKED_SUPPLY
-    )
-    if current_op is not None:
-        linked_routes = linked_routes.exclude(branch=current_op)
-    if linked_routes.exists():
-        raise ValidationError(
-            _("Warehouse '%(wh)s' already has linked supply routes. A warehouse cannot be both synchronized and linked.")
-            % {"wh": warehouse.name}
         )
 
     mapping, _created = BranchWarehouse.all_tenants.update_or_create(
@@ -853,9 +915,17 @@ def add_linked_branch(
     if branch.organization_id != organization.pk or warehouse.organization_id != organization.pk:
         raise ValidationError(_("Branch and Warehouse must belong to the same organization."))
 
+    # Constraint: Check warehouse capability
+    if not getattr(warehouse, "can_be_linked", True):
+        raise ValidationError(
+            _("Warehouse '%(wh)s' is not configured to allow branch linking.")
+            % {"wh": warehouse.name}
+        )
+
     # Constraint: Cannot link if the branch is already the operational branch of this warehouse
     current_op = warehouse.branch or getattr(warehouse, "operational_branch", None)
-    if current_op is not None and current_op.pk == branch.pk:
+    is_dedicated = bool(branch.dedicated_warehouse and branch.dedicated_warehouse.pk == warehouse.pk)
+    if (current_op is not None and current_op.pk == branch.pk) or is_dedicated:
         raise ValidationError(
             _("Branch '%(branch)s' is already connected to this warehouse as its operational branch and cannot be linked.")
             % {"branch": branch.name}
@@ -866,7 +936,7 @@ def add_linked_branch(
         branch=branch, relationship_type=BranchWarehouseRelationshipType.SYNCHRONIZED
     ).exists():
         raise ValidationError(
-            _("Branch '%(branch)s' is already synchronized with this warehouse and cannot be linked.")
+            _("Branch '%(branch)s' is already synchronized with this warehouse and cannot be linked. A branch cannot be both synchronized and linked.")
             % {"branch": branch.name}
         )
 
@@ -877,18 +947,6 @@ def add_linked_branch(
         raise ValidationError(
             _("Branch '%(branch)s' is already linked to this warehouse.")
             % {"branch": branch.name}
-        )
-
-    # Constraint: A warehouse cannot be both synchronized and linked
-    sync_routes = warehouse.warehouse_branches.filter(
-        relationship_type=BranchWarehouseRelationshipType.SYNCHRONIZED
-    )
-    if current_op is not None:
-        sync_routes = sync_routes.exclude(branch=current_op)
-    if sync_routes.exists():
-        raise ValidationError(
-            _("Warehouse '%(wh)s' is configured as a synchronized shared-inventory warehouse. A warehouse cannot be both synchronized and linked.")
-            % {"wh": warehouse.name}
         )
 
     # Mandatory guard: Branch must have its own dedicated/operational secondary warehouse distinct from this warehouse

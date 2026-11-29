@@ -251,11 +251,11 @@ def test_link_branch_synchronized(warehouses_api_setup: dict[str, object]) -> No
     assert data["can_sell"] is True
     assert data["is_storage_synced"] is True
 
-    # Constraint 2: Attempting to link a warehouse that is already synchronized as linked_supply must fail
+    # Constraint 2: Attempting to link a branch that is already synchronized as linked_supply must fail
     resp_dual = client.post(
         f"/api/v1/warehouses/facilities/{wh_secondary.public_id}/link-branch/",
         {
-            "branch_id": str(branch_dhm.public_id),
+            "branch_id": str(branch_sync.public_id),
             "relationship_type": "linked_supply",
         },
         format="json",

@@ -25,8 +25,14 @@
       } catch (e) {}
       return '{{ initial_tab|default:'overview' }}';
     })(),
-    binViewMode: 'tree',
     locModalOpen: false,
+    isLocEdit: false,
+    locId: '',
+    locName: '',
+    locCode: '',
+    locType: 'sub_location',
+    locParentId: '',
+    locStockHolding: true,
     stModalOpen: false,
     permModalOpen: false,
     whEditModalOpen: false,
@@ -38,6 +44,17 @@
     whEditIsCentral: {{ warehouse.is_central|yesno:'true,false' }},
     whEditIsDefault: {{ warehouse.is_default|yesno:'true,false' }},
     whEditIsActive: {{ warehouse.is_active|yesno:'true,false' }},
+    whEditCanSync: {{ warehouse.can_be_synced|yesno:'true,false' }},
+    whEditCanLink: {{ warehouse.can_be_linked|yesno:'true,false' }},
+    whEditCanDedicate: {{ warehouse.can_have_dedicated_branch|yesno:'true,false' }},
+    get whEditAllCapabilities() {
+      return this.whEditCanSync && this.whEditCanLink && this.whEditCanDedicate;
+    },
+    set whEditAllCapabilities(val) {
+      this.whEditCanSync = val;
+      this.whEditCanLink = val;
+      this.whEditCanDedicate = val;
+    },
     whEditType: '{{ warehouse.warehouse_type|escapejs }}',
     permDirection: 'outbound',
     targetWarehouseId: '{{ available_warehouses.0.pk|default:'' }}',
@@ -104,11 +121,23 @@
       });
     },
     openAddLocation(parentId) {
+      this.isLocEdit = false;
+      this.locId = '';
       this.locName = '';
       this.locCode = '';
       this.locType = 'sub_location';
-      this.locParentId = parentId || '{{ warehouse_loc.pk|default:'' }}';
+      this.locParentId = parentId || '';
       this.locStockHolding = true;
+      this.locModalOpen = true;
+    },
+    openEditLocation(id, name, code, type, parentId, isStockHolding) {
+      this.isLocEdit = true;
+      this.locId = id;
+      this.locName = name;
+      this.locCode = code;
+      this.locType = type || 'sub_location';
+      this.locParentId = parentId || '';
+      this.locStockHolding = isStockHolding !== undefined ? isStockHolding : true;
       this.locModalOpen = true;
     },
     openAddStorageType() {
@@ -680,7 +709,7 @@
 
     <!-- Internal Storage Locations & Bins (Solid Borderless Neumorphic Card) -->
     <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4 border-0">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]/40">
+      <div class="flex items-center justify-between pb-3 border-b border-[var(--border)]/40">
         <div class="flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-cyan-600"></span>
           <h2 class="text-sm font-bold text-ink">{% trans "Storage Locations & Bins" %}</h2>
@@ -688,34 +717,10 @@
             {{ locations.count }} {% trans "mapped" %}
           </span>
         </div>
-
-        <div class="flex items-center gap-2.5">
-          <!-- View mode toggle capsule -->
-          <div class="wh-view-mode-capsule inline-flex items-center text-xs font-semibold">
-            <button
-              type="button"
-              @click="binViewMode = 'tree'"
-              :class="binViewMode === 'tree' ? 'wh-toggle-active bg-cyan-600 text-white font-bold shadow-xs' : 'wh-toggle-inactive text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'"
-              class="px-3 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
-              {% trans "Hierarchy Tree" %}
-            </button>
-            <button
-              type="button"
-              @click="binViewMode = 'table'"
-              :class="binViewMode === 'table' ? 'wh-toggle-active bg-cyan-600 text-white font-bold shadow-xs' : 'wh-toggle-inactive text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'"
-              class="px-3 py-1.5 rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
-              {% trans "Flat Table" %}
-            </button>
-          </div>
-        </div>
       </div>
 
-      <!-- 1. HIERARCHY TREE VIEW (DEFAULT) -->
-      <div x-show="binViewMode === 'tree'" class="space-y-4">
+      <!-- Hierarchy Tree View -->
+      <div class="space-y-4">
         {% for node in storage_hierarchy %}
           <div class="wh-storage-partition-card rounded-2xl p-4.5 space-y-3 border-0">
             <!-- Root Storage Node Header -->
@@ -767,53 +772,29 @@
                     <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
                     {% trans "Add Bin" %}
                   </button>
+                  <form method="post" action="{% url 'warehouses:location_list' %}" class="inline" onsubmit="return confirm('{% trans "Delete this storage partition?" %}');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete" />
+                    <input type="hidden" name="return_url" value="storage" />
+                    <input type="hidden" name="warehouse_id" value="{{ warehouse.pk }}" />
+                    <input type="hidden" name="location_id" value="{{ node.root.pk }}" />
+                    <button
+                      type="submit"
+                      title="{% trans 'Delete partition' %}"
+                      class="h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition cursor-pointer"
+                    >
+                      {% trans "Delete" %}
+                    </button>
+                  </form>
                 {% endif %}
               </div>
             </div>
 
             <!-- Children Nested Bins -->
             {% if node.children %}
-              <div class="space-y-2 pt-1 border-l-2 border-indigo-200 dark:border-indigo-900/60 ml-4 pl-4 sm:ml-5 sm:pl-5">
+              <div class="space-y-2 pt-1 border-s-2 border-indigo-200 dark:border-indigo-900/60 ms-4 ps-4 sm:ms-5 sm:ps-5">
                 {% for b in node.children %}
-                  <div class="wh-bin-row flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl transition-colors border-0">
-                    <div class="flex items-center gap-2.5">
-                      <span class="text-slate-400 dark:text-slate-500 font-mono text-xs select-none">└──</span>
-                      <span class="w-6 h-6 rounded-lg bg-white dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shadow-2xs shrink-0">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
-                      </span>
-                      <div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                          <span class="font-bold text-xs text-slate-900 dark:text-white">{{ b.name }}</span>
-                          <span class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold shadow-2xs">
-                            {{ b.code|default:"—" }}
-                          </span>
-                        </div>
-                        {% if b.notes %}
-                          <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium italic mt-0.5">{{ b.notes }}</p>
-                        {% endif %}
-                      </div>
-                    </div>
-
-                    <div class="flex items-center gap-2 pl-6 sm:pl-0 shrink-0">
-                      {% if b.is_stock_holding %}
-                        <span class="wh-holding-stock-badge inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full">
-                          <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                          {% trans "Holding Stock" %}
-                        </span>
-                      {% endif %}
-                      {% if b.is_active %}
-                        <span class="wh-status-active-badge inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold">
-                          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                          {% trans "Active" %}
-                        </span>
-                      {% else %}
-                        <span class="wh-status-inactive-badge inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium">
-                          <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                          {% trans "Inactive" %}
-                        </span>
-                      {% endif %}
-                    </div>
-                  </div>
+                  {% include "warehouses/partials/_storage_tree_bin.html" with b=b %}
                 {% endfor %}
               </div>
             {% else %}
@@ -829,65 +810,6 @@
             {% trans "No storage partitions or bins mapped inside this warehouse yet." %}
           </div>
         {% endfor %}
-      </div>
-
-      <!-- 2. FLAT TABULAR VIEW (ALTERNATIVE) -->
-      <div x-show="binViewMode === 'table'" class="rounded-xl overflow-hidden border-0 shadow-none">
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="bg-slate-100 dark:bg-slate-800/80 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                <th class="py-3 px-4">{% trans "Location path" %}</th>
-                <th class="py-3 px-4">{% trans "Code" %}</th>
-                <th class="py-3 px-4">{% trans "Type" %}</th>
-                <th class="py-3 px-4">{% trans "Stock holding" %}</th>
-                <th class="py-3 px-4">{% trans "Status" %}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--border)]">
-              {% for l in locations %}
-                <tr class="hover:bg-cyan-50/40 dark:hover:bg-cyan-950/20 transition-colors">
-                  <td class="py-3 px-4 font-semibold text-[var(--text)]">{{ l.full_path }}</td>
-                  <td class="py-3 px-4 font-mono text-[var(--text-muted)] font-bold">{{ l.code|default:"—" }}</td>
-                  <td class="py-3 px-4">
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold bg-[var(--surface-2)] text-[var(--text)]">
-                      {{ l.get_location_type_display }}
-                    </span>
-                  </td>
-                  <td class="py-3 px-4">
-                    {% if l.is_stock_holding %}
-                      <span class="inline-flex items-center gap-1 text-emerald-700 font-bold">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                        {% trans "Holding Stock" %}
-                      </span>
-                    {% else %}
-                      <span class="text-[var(--text-subtle)] font-medium">{% trans "Virtual Header" %}</span>
-                    {% endif %}
-                  </td>
-                  <td class="py-3 px-4">
-                    {% if l.is_active %}
-                      <span class="wh-status-active-badge inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        {% trans "Active" %}
-                      </span>
-                    {% else %}
-                      <span class="wh-status-inactive-badge inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium">
-                        <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                        {% trans "Inactive" %}
-                      </span>
-                    {% endif %}
-                  </td>
-                </tr>
-              {% empty %}
-                <tr>
-                  <td colspan="5" class="py-6 px-4 text-center text-xs text-[var(--text-muted)]">
-                    {% trans "No sub-locations or bins mapped inside this warehouse yet." %}
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
       </div>
     </div>
 
@@ -1022,9 +944,9 @@
             </h2>
           </div>
           {% if can_manage %}
-            {% if warehouse.has_linked_branches %}
-              <span class="wh-blocked-badge inline-flex items-center px-2.5 py-1 text-xs font-bold rounded-lg" title="{% trans 'Warehouse has linked supply routes. A warehouse cannot be both synchronized and linked.' %}">
-                {% trans "Blocked: Has Linked Supply" %}
+            {% if not warehouse.can_be_synced %}
+              <span class="wh-blocked-badge inline-flex items-center px-2.5 py-1 text-xs font-bold rounded-lg" title="{% trans 'This warehouse is not configured to allow inventory synchronization. Enable it in the Configs tab.' %}">
+                {% trans "Sync Disabled" %}
               </span>
             {% else %}
               <button
@@ -1105,9 +1027,9 @@
           </h2>
         </div>
         {% if can_manage %}
-          {% if warehouse.has_synchronized_branches %}
-            <span class="wh-blocked-badge inline-flex items-center px-2.5 py-1 text-xs font-bold rounded-lg" title="{% trans 'Configured as a synchronized shared-inventory warehouse. A warehouse cannot be both synchronized and linked.' %}">
-              {% trans "Blocked: Synchronized Warehouse" %}
+          {% if not warehouse.can_be_linked %}
+            <span class="wh-blocked-badge inline-flex items-center px-2.5 py-1 text-xs font-bold rounded-lg" title="{% trans 'This warehouse is not configured to allow branch linking. Enable it in the Configs tab.' %}">
+              {% trans "Linking Disabled" %}
             </span>
           {% else %}
             <button
@@ -1848,6 +1770,117 @@
       </div>
     </div>
 
+    <!-- Warehouse Capabilities Configuration Card -->
+    <div x-data="{
+      canSync: {{ warehouse.can_be_synced|yesno:'true,false' }},
+      canLink: {{ warehouse.can_be_linked|yesno:'true,false' }},
+      canDedicate: {{ warehouse.can_have_dedicated_branch|yesno:'true,false' }},
+      get allCaps() {
+        return this.canSync && this.canLink && this.canDedicate;
+      },
+      set allCaps(val) {
+        this.canSync = val;
+        this.canLink = val;
+        this.canDedicate = val;
+      }
+    }" class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4 border-0">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div>
+          <h3 class="text-sm font-bold text-ink uppercase tracking-wider flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span>
+            {% trans "Warehouse Capabilities" %}
+          </h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            {% trans "Configure branch synchronization, supply replenishment, and dedicated retail assignment." %}
+          </p>
+        </div>
+        {% if can_manage %}
+          <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-3 py-1.5 rounded-xl transition hover:bg-indigo-100">
+            <input type="checkbox" x-model="allCaps" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-0">
+            <span>{% trans "All" %}</span>
+          </label>
+        {% endif %}
+      </div>
+
+      <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_capabilities">
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- Option 1: Synchronization -->
+          <label class="p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-3"
+                 :class="canSync ? 'border-indigo-400 bg-indigo-50/30 dark:bg-indigo-950/20 shadow-xs' : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 opacity-75'">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full" :class="canSync ? 'bg-indigo-600' : 'bg-slate-400'"></span>
+                  {% trans "Can Sync" %}
+                </span>
+                <input type="checkbox" name="can_be_synced" x-model="canSync" {% if not can_manage %}disabled{% endif %} class="rounded border-slate-300 text-indigo-600 focus:ring-0">
+              </div>
+              <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {% trans "Allow retail branches to share this warehouse's inventory in real-time." %}
+              </p>
+            </div>
+            <div class="text-[11px] font-semibold" :class="canSync ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'">
+              <span x-text="canSync ? '{% trans "Enabled" %}' : '{% trans "Disabled" %}'"></span>
+            </div>
+          </label>
+
+          <!-- Option 2: Replenishment Linkage -->
+          <label class="p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-3"
+                 :class="canLink ? 'border-cyan-400 bg-cyan-50/30 dark:bg-cyan-950/20 shadow-xs' : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 opacity-75'">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300 flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full" :class="canLink ? 'bg-cyan-600' : 'bg-slate-400'"></span>
+                  {% trans "Can Link" %}
+                </span>
+                <input type="checkbox" name="can_be_linked" x-model="canLink" {% if not can_manage %}disabled{% endif %} class="rounded border-slate-300 text-cyan-600 focus:ring-0">
+              </div>
+              <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {% trans "Allow this warehouse to supply stock replenishment transfers to branches." %}
+              </p>
+            </div>
+            <div class="text-[11px] font-semibold" :class="canLink ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400'">
+              <span x-text="canLink ? '{% trans "Enabled" %}' : '{% trans "Disabled" %}'"></span>
+            </div>
+          </label>
+
+          <!-- Option 3: Dedicated Branch -->
+          <label class="p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-3"
+                 :class="canDedicate ? 'border-emerald-400 bg-emerald-50/30 dark:bg-emerald-950/20 shadow-xs' : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 opacity-75'">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full" :class="canDedicate ? 'bg-emerald-600' : 'bg-slate-400'"></span>
+                  {% trans "Can Dedicate" %}
+                </span>
+                <input type="checkbox" name="can_have_dedicated_branch" x-model="canDedicate" {% if not can_manage %}disabled{% endif %} class="rounded border-slate-300 text-emerald-600 focus:ring-0">
+              </div>
+              <p class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {% trans "Allow this warehouse to be assigned as a branch's exclusive operational facility." %}
+              </p>
+            </div>
+            <div class="text-[11px] font-semibold" :class="canDedicate ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'">
+              <span x-text="canDedicate ? '{% trans "Enabled" %}' : '{% trans "Disabled" %}'"></span>
+            </div>
+          </label>
+        </div>
+
+        {% if can_manage %}
+          <div class="flex items-center justify-end pt-2 border-t border-slate-200/60 dark:border-slate-800/60">
+            <button
+              type="submit"
+              class="wh-btn-header bg-purple-600 text-white hover:bg-purple-700 cursor-pointer neu-btn-raised"
+            >
+              {% trans "Save Capabilities" %}
+            </button>
+          </div>
+        {% endif %}
+      </form>
+    </div>
+
     <!-- Facility Technical Specifications (Clean Horizontal Bento Overview) -->
     <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4 border-0">
       <div class="flex items-center justify-between pb-1">
@@ -1903,9 +1936,23 @@
             <span class="text-[var(--text-muted)] font-medium shrink-0">{% trans "Sellable Location Path" %}</span>
             <span class="font-mono text-xs text-[var(--text)] font-semibold truncate">{{ sellable_loc.full_path }}</span>
           </div>
-          <div class="flex items-center justify-between py-1 gap-4">
+          <div class="flex items-center justify-between py-1 border-b border-[var(--border)]/40 gap-4">
             <span class="text-[var(--text-muted)] font-medium shrink-0">{% trans "Internal Storage Path" %}</span>
             <span class="font-mono text-xs text-[var(--text)] font-semibold truncate">{{ internal_loc.full_path }}</span>
+          </div>
+          <div class="flex items-center justify-between py-1 gap-4">
+            <span class="text-[var(--text-muted)] font-medium shrink-0">{% trans "Capabilities" %}</span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              {% if warehouse.can_be_synced %}
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">{% trans "Sync" %}</span>
+              {% endif %}
+              {% if warehouse.can_be_linked %}
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-50 text-cyan-700 dark:bg-cyan-950/60 dark:text-cyan-300">{% trans "Link" %}</span>
+              {% endif %}
+              {% if warehouse.can_have_dedicated_branch %}
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">{% trans "Dedicated" %}</span>
+              {% endif %}
+            </div>
           </div>
         </div>
       </div>
@@ -2134,7 +2181,7 @@
     </div>
   </div> <!-- End Tab 4: network / warehouse configs -->
 
-  <!-- Add Sub-location Modal -->
+  <!-- Add/Edit Sub-location Modal -->
   <div
     x-show="locModalOpen"
     x-cloak
@@ -2145,15 +2192,23 @@
       class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl space-y-4"
     >
       <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
-        <h3 class="text-base font-bold text-[var(--text)]">{% trans "Add Storage Bin or Zone" %}</h3>
-        <button type="button" @click="locModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)] text-lg">✕</button>
+        <h3 class="text-base font-bold text-[var(--text)]">
+          <span x-text="isLocEdit ? '{% trans "Edit Storage Bin" %}' : '{% trans "Add Storage Bin or Zone" %}'"></span>
+        </h3>
+        <button type="button" @click="locModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)] text-lg cursor-pointer">✕</button>
       </div>
 
-      <form method="post" class="space-y-4">
+      <form method="post" action="{% url 'warehouses:location_list' %}" class="space-y-4">
         {% csrf_token %}
-        <input type="hidden" name="return_url" value="detail" />
+        <input type="hidden" name="return_url" value="storage" />
         <input type="hidden" name="warehouse_id" value="{{ warehouse.pk }}" />
         <input type="hidden" name="location_type" value="sub_location" />
+        <template x-if="isLocEdit">
+          <input type="hidden" name="action" value="update" />
+        </template>
+        <template x-if="isLocEdit">
+          <input type="hidden" name="location_id" :value="locId" />
+        </template>
 
         <div>
           <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Bin or location name" %} *</label>
@@ -2213,7 +2268,7 @@
             type="submit"
             class="wh-btn-modal bg-[var(--brand-600)] text-white hover:bg-[var(--brand-700)] cursor-pointer"
           >
-            {% trans "Add" %}
+            <span x-text="isLocEdit ? '{% trans "Save" %}' : '{% trans "Add" %}'"></span>
           </button>
         </div>
       </form>
@@ -2633,6 +2688,7 @@
       <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
         {% csrf_token %}
         <input type="hidden" name="action" value="update_warehouse">
+        <input type="hidden" name="next_tab" value="configs">
 
         <div>
           <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
@@ -2674,6 +2730,32 @@
           <p class="text-2xs text-[var(--text-muted)] mt-1">
             {% trans "Primary hubs serve as regional distribution centers; secondary depots can share synchronized inventory pools with retail outlets." %}
           </p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
+          <div class="flex items-center justify-between pb-1.5 border-b border-slate-200/80 dark:border-slate-700/60">
+            <span class="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+              {% trans "Capabilities" %}
+            </span>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+              <input type="checkbox" x-model="whEditAllCapabilities" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-0">
+              <span>{% trans "All" %}</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-slate-700/40">
+              <input type="checkbox" name="can_be_synced" x-model="whEditCanSync" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-0">
+              <span class="text-slate-700 dark:text-slate-300 font-medium">{% trans "Can sync" %}</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-slate-700/40">
+              <input type="checkbox" name="can_be_linked" x-model="whEditCanLink" class="rounded border-slate-300 dark:border-slate-600 text-cyan-600 focus:ring-0">
+              <span class="text-slate-700 dark:text-slate-300 font-medium">{% trans "Can link" %}</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-slate-700/40">
+              <input type="checkbox" name="can_have_dedicated_branch" x-model="whEditCanDedicate" class="rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-0">
+              <span class="text-slate-700 dark:text-slate-300 font-medium">{% trans "Can dedicate" %}</span>
+            </label>
+          </div>
         </div>
 
         <div class="space-y-2 pt-2 border-t border-[var(--border)]/50">

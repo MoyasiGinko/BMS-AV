@@ -224,12 +224,16 @@ def list_synchronized_branches_for_warehouse(
     warehouse: Warehouse,
 ) -> QuerySet[Branch]:
     """Return all branches that share this warehouse's inventory directly."""
-    branch_ids = BranchWarehouse.all_tenants.filter(
+    op_id = getattr(warehouse.operational_branch, "id", None) or warehouse.branch_id
+    qs = BranchWarehouse.all_tenants.filter(
         organization_id=warehouse.organization_id,
         warehouse=warehouse,
         relationship_type=BranchWarehouseRelationshipType.SYNCHRONIZED,
         branch__is_active=True,
-    ).values_list("branch_id", flat=True)
+    )
+    if op_id:
+        qs = qs.exclude(branch_id=op_id)
+    branch_ids = qs.values_list("branch_id", flat=True)
     return Branch.all_tenants.filter(organization_id=warehouse.organization_id, id__in=branch_ids).order_by("name")
 
 
@@ -238,14 +242,15 @@ def list_linked_branches_for_warehouse(
     warehouse: Warehouse,
 ) -> QuerySet[Branch]:
     """Return all branches that receive stock replenishment transfers from this warehouse."""
+    op_id = getattr(warehouse.operational_branch, "id", None) or warehouse.branch_id
     qs = BranchWarehouse.all_tenants.filter(
         organization_id=warehouse.organization_id,
         warehouse=warehouse,
         relationship_type=BranchWarehouseRelationshipType.LINKED_SUPPLY,
         branch__is_active=True,
     )
-    if warehouse.branch_id:
-        qs = qs.exclude(branch_id=warehouse.branch_id)
+    if op_id:
+        qs = qs.exclude(branch_id=op_id)
     branch_ids = qs.values_list("branch_id", flat=True)
     return Branch.all_tenants.filter(organization_id=warehouse.organization_id, id__in=branch_ids).order_by("name")
 
