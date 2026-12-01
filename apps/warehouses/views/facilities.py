@@ -17,7 +17,7 @@ from django.views.decorators.http import require_http_methods
 from apps.core.money import format_money
 
 from apps.inventory import selectors as inventory_selectors
-from apps.inventory.models import LocationType, StockLevel, StockTransfer, TransferStatus
+from apps.inventory.models import LocationType, MovementType, StockLevel, StockMovement, StockTransfer, TransferStatus
 from apps.tenancy import selectors as tenancy_selectors
 from apps.tenancy.models import Branch, Organization
 from apps.warehouses import selectors, services
@@ -409,6 +409,47 @@ def _handle_storage_type_post(request: HttpRequest, org: Organization, warehouse
                 messages.success(request, _("Storage '%(name)s' removed.") % {"name": st.name})
             except ValidationError as exc:
                 messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
+        return redirect(f"/warehouses/{warehouse.pk}/#storage")
+
+    if action == "move_bin_stock":
+        src_loc_id = request.POST.get("source_location_id")
+        dst_loc_id = request.POST.get("target_location_id")
+        product_id_raw = (request.POST.get("product_id") or "").strip()
+        qty_raw = (request.POST.get("quantity") or "").strip()
+        notes = (request.POST.get("notes") or "").strip()
+
+        src_loc = selectors.get_inventory_location(organization=org, location_id=src_loc_id) if src_loc_id else None
+        dst_loc = selectors.get_inventory_location(organization=org, location_id=dst_loc_id) if dst_loc_id else None
+        if not src_loc or not dst_loc:
+            messages.error(request, _("Please select both source and destination bins."))
+            return redirect(f"/warehouses/{warehouse.pk}/#storage")
+
+        product_id = int(product_id_raw) if product_id_raw.isdigit() else None
+        qty_val: Decimal | None = None
+        if qty_raw and product_id is not None:
+            try:
+                qty_val = Decimal(qty_raw)
+            except Exception:
+                messages.error(request, _("Invalid move quantity."))
+                return redirect(f"/warehouses/{warehouse.pk}/#storage")
+
+        try:
+            moved = services.move_bin_stock(
+                organization=org,
+                source_location=src_loc,
+                target_location=dst_loc,
+                product_id=product_id,
+                quantity=qty_val,
+                notes=notes,
+                actor=request.user,
+            )
+            messages.success(
+                request,
+                _("Moved %(count)d stock item(s) from %(src)s to %(dst)s.")
+                % {"count": moved, "src": src_loc.name, "dst": dst_loc.name},
+            )
+        except ValidationError as exc:
+            messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
         return redirect(f"/warehouses/{warehouse.pk}/#storage")
 
     return None
@@ -950,6 +991,48 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
     for st in storage_types:
         st.has_stock = stock_by_st_id.get(st.pk, False)
 
+    warehouse_bins_payload: list[dict[str, Any]] = []
+
+    def _collect_bins(children_nodes: list[dict[str, Any]], storage_id: int, storage_title: str) -> None:
+        for ch in children_nodes:
+            loc_obj = ch["loc"]
+            warehouse_bins_payload.append({
+                "id": loc_obj.pk,
+                "storage_id": storage_id,
+                "storage_name": storage_title,
+                "name": ch["title"] or loc_obj.name,
+                "code": loc_obj.code or "",
+                "has_stock": ch["item_count"] > 0,
+            })
+            if ch["children"]:
+                _collect_bins(ch["children"], storage_id, storage_title)
+
+    for n in storage_hierarchy:
+        root_loc = n["root"]
+        st_title = n["title"] or root_loc.name
+        _collect_bins(n["children"], root_loc.pk, st_title)
+
+    bin_stock_payload = [
+        {
+            "location_id": sl.location_id,
+            "product_id": sl.product_id,
+            "product_name": sl.product.name,
+            "sku": sl.product.sku or "",
+            "available": str((sl.on_hand - sl.reserved).normalize()),
+        }
+        for sl in (
+            StockLevel.all_tenants.filter(
+                organization=org,
+                warehouse=warehouse,
+                location_id__isnull=False,
+                on_hand__gt=0,
+            )
+            .select_related("product")
+            .order_by("product__name")
+        )
+        if (sl.on_hand - sl.reserved) > Decimal("0")
+    ]
+
     inbound_routes = selectors.list_supply_routes(
         organization=org, destination_location=warehouse_loc
     )
@@ -965,6 +1048,19 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
     available_warehouses = Warehouse.all_tenants.filter(
         organization=org, is_active=True
     ).exclude(pk=warehouse.pk)
+    bin_move_logs = list(
+        StockMovement.all_tenants.filter(
+            organization=org,
+            warehouse=warehouse,
+            reference_type="inventory.InventoryLocation",
+            type=MovementType.TRANSFER_OUT,
+        )
+        .select_related("product", "location", "destination_location", "created_by")
+        .order_by("-created_at")[:25]
+    )
+    for m in bin_move_logs:
+        m.abs_quantity = abs(m.quantity)
+
     base_stock_levels = inventory_selectors.list_stock_levels(
         organization=org, warehouse=warehouse
     )
@@ -1015,6 +1111,9 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
             "storage_types": storage_types,
             "locations": locations,
             "storage_hierarchy": storage_hierarchy,
+            "warehouse_bins_payload": warehouse_bins_payload,
+            "bin_stock_payload": bin_stock_payload,
+            "bin_move_logs": bin_move_logs,
             "inbound_routes": inbound_routes,
             "outbound_routes": outbound_routes,
             "outbound_permissions": outbound_permissions,

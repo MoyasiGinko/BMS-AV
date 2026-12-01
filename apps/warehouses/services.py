@@ -719,6 +719,137 @@ def _move_stock_between_locations(
 
 
 @transaction.atomic
+def move_bin_stock(
+    *,
+    organization: Organization,
+    source_location: InventoryLocation,
+    target_location: InventoryLocation,
+    product_id: int | None = None,
+    variant_id: int | None = None,
+    quantity: Decimal | None = None,
+    notes: str = "",
+    actor: Any = None,
+) -> int:
+    """Move stock on hand from one bin/location to another with paired ledger movements."""
+    if source_location.organization_id != organization.pk or not source_location.is_active:
+        raise ValidationError(_("Source bin must be an active location in this organization."))
+    if target_location.organization_id != organization.pk or not target_location.is_active:
+        raise ValidationError(_("Destination bin must be an active location in this organization."))
+    if source_location.pk == target_location.pk:
+        raise ValidationError(_("Source and destination bins cannot be the same."))
+
+    qs = (
+        StockLevel.all_tenants.select_for_update()
+        .filter(
+            organization=organization,
+            location=source_location,
+            on_hand__gt=0,
+        )
+        .select_related("product", "variant", "warehouse", "location")
+    )
+    if product_id is not None:
+        qs = qs.filter(product_id=product_id)
+    if variant_id is not None:
+        qs = qs.filter(variant_id=variant_id)
+
+    src_levels = list(qs)
+    if not src_levels:
+        raise ValidationError(_("No stock found in the selected source bin."))
+
+    dest_warehouse = target_location.warehouse
+    created_by = actor if getattr(actor, "is_authenticated", False) else None
+    moved_count = 0
+
+    for src_sl in src_levels:
+        available = src_sl.on_hand - src_sl.reserved
+        move_qty = (
+            quantity
+            if (quantity is not None and product_id is not None and len(src_levels) == 1)
+            else available
+        )
+        if move_qty <= Decimal("0"):
+            raise ValidationError(_("Move quantity must be greater than zero."))
+        if move_qty > available:
+            raise ValidationError(
+                _("Cannot move %(qty)s of %(prod)s; only %(avail)s available.")
+                % {"qty": move_qty, "prod": src_sl.product.name, "avail": available}
+            )
+
+        target_wh = dest_warehouse or src_sl.warehouse
+        dst_sl = (
+            StockLevel.all_tenants.select_for_update()
+            .filter(
+                organization=organization,
+                warehouse=target_wh,
+                location=target_location,
+                product=src_sl.product,
+                variant=src_sl.variant,
+            )
+            .first()
+        )
+        if dst_sl is None:
+            dst_sl = StockLevel.all_tenants.create(
+                organization=organization,
+                warehouse=target_wh,
+                location=target_location,
+                product=src_sl.product,
+                variant=src_sl.variant,
+                on_hand=Decimal("0"),
+                reserved=Decimal("0"),
+                avg_cost=src_sl.avg_cost,
+            )
+
+        new_qty = dst_sl.on_hand + move_qty
+        if new_qty > Decimal("0"):
+            total_val = (dst_sl.on_hand * dst_sl.avg_cost) + (move_qty * src_sl.avg_cost)
+            dst_sl.avg_cost = (total_val / new_qty).quantize(Decimal("0.0001"))
+
+        dst_sl.on_hand = new_qty
+        dst_sl.save(update_fields=["on_hand", "avg_cost", "updated_at"])
+
+        src_sl.on_hand = src_sl.on_hand - move_qty
+        src_sl.save(update_fields=["on_hand", "updated_at"])
+
+        total_cost = (move_qty * src_sl.avg_cost).quantize(Decimal("0.0001"))
+        move_note = notes.strip() or f"Bin move ({source_location.name} -> {target_location.name})"
+        StockMovement.all_tenants.create(
+            organization=organization,
+            warehouse=src_sl.warehouse,
+            location=source_location,
+            destination_location=target_location,
+            product=src_sl.product,
+            variant=src_sl.variant,
+            type=MovementType.TRANSFER_OUT,
+            quantity=-move_qty,
+            unit_cost=src_sl.avg_cost,
+            total_cost=-total_cost,
+            reference_type="inventory.InventoryLocation",
+            reference_id=str(source_location.pk),
+            notes=move_note,
+            created_by=created_by,
+        )
+        StockMovement.all_tenants.create(
+            organization=organization,
+            warehouse=target_wh,
+            location=target_location,
+            destination_location=target_location,
+            product=src_sl.product,
+            variant=src_sl.variant,
+            type=MovementType.TRANSFER_IN,
+            quantity=move_qty,
+            unit_cost=src_sl.avg_cost,
+            total_cost=total_cost,
+            reference_type="inventory.InventoryLocation",
+            reference_id=str(target_location.pk),
+            notes=move_note,
+            created_by=created_by,
+        )
+        moved_count += 1
+
+    return moved_count
+
+
+@transaction.atomic
 def delete_warehouse_storage_type(
     *,
     storage_type: WarehouseStorageType,

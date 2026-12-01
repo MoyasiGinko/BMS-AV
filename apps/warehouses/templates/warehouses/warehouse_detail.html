@@ -10,8 +10,52 @@
 {% endblock %}
 
 {% block content %}
+{{ warehouse_bins_payload|json_script:"warehouse-bins-data" }}
+{{ bin_stock_payload|json_script:"bin-stock-data" }}
 <div
   x-data="{
+    warehouseBinsData: JSON.parse(document.getElementById('warehouse-bins-data')?.textContent || '[]'),
+    binStockData: JSON.parse(document.getElementById('bin-stock-data')?.textContent || '[]'),
+    moveModalOpen: false,
+    moveStorageId: '',
+    moveSourceBinId: '',
+    moveTargetBinId: '',
+    moveProductId: '',
+    moveQuantity: '',
+    moveNotes: '',
+    get moveSourceBins() {
+      if (!this.moveStorageId) return this.warehouseBinsData;
+      return this.warehouseBinsData.filter(b => String(b.storage_id) === String(this.moveStorageId));
+    },
+    get moveTargetBins() {
+      return this.warehouseBinsData.filter(b => String(b.id) !== String(this.moveSourceBinId));
+    },
+    get moveSourceProducts() {
+      if (!this.moveSourceBinId) return [];
+      return this.binStockData.filter(s => String(s.location_id) === String(this.moveSourceBinId));
+    },
+    openMoveFromStorage(storageId) {
+      this.moveStorageId = String(storageId || '');
+      const bins = this.moveSourceBins;
+      const withStock = bins.find(b => b.has_stock) || bins[0];
+      this.moveSourceBinId = withStock ? String(withStock.id) : '';
+      const target = this.warehouseBinsData.find(b => String(b.id) !== this.moveSourceBinId);
+      this.moveTargetBinId = target ? String(target.id) : '';
+      const prods = this.moveSourceProducts;
+      if (prods.length > 0) {
+        this.moveProductId = String(prods[0].product_id);
+        this.moveQuantity = prods[0].available;
+      } else {
+        this.moveProductId = '';
+        this.moveQuantity = '';
+      }
+      this.moveNotes = '';
+      this.moveModalOpen = true;
+    },
+    onMoveProductChange() {
+      const item = this.moveSourceProducts.find(p => String(p.product_id) === String(this.moveProductId));
+      this.moveQuantity = item ? item.available : '';
+    },
     activeTab: (function() {
       try {
         const rawHash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase().trim();
@@ -813,6 +857,15 @@
                   </button>
                   <button
                     type="button"
+                    @click.stop="openMoveFromStorage('{{ node.root.pk }}')"
+                    class="h-7 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                    title="{% trans 'Move stock between bins' %}"
+                  >
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>
+                    {% trans "Move" %}
+                  </button>
+                  <button
+                    type="button"
                     @click.stop="openEditLocation('{{ node.root.pk }}', '{{ node.title|default:node.root.name|escapejs }}', '{{ node.root.code|default:''|escapejs }}', '{{ node.root.location_type }}', '{{ node.root.parent_id|default:'' }}', {{ node.root.is_stock_holding|lower }}, {{ node.root.is_active|lower }}, '{{ node.root.address|default:''|escapejs }}', '{{ node.root.notes|default:''|escapejs }}', '{{ node.root.storage_type|default:'sellable' }}', '{{ node.root.custom_storage_type_id|default:'' }}')"
                     class="h-7 px-2.5 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--border)] text-[var(--text)] font-semibold text-xs transition cursor-pointer inline-flex items-center justify-center"
                     title="{% trans 'Edit storage' %}"
@@ -854,6 +907,56 @@
             {% trans "No storage partitions or bins mapped inside this warehouse yet." %}
           </div>
         {% endfor %}
+      </div>
+    </div>
+
+    <!-- Bin Move Log (Above Current Stock) -->
+    <div class="wh-vibrant-card wh-tint-slate p-5 rounded-2xl space-y-4 border-0">
+      <div class="flex items-center justify-between pb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+          <h2 class="text-sm font-bold text-ink">{% trans "Bin Move Log" %}</h2>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200">
+            {{ bin_move_logs|length }}
+          </span>
+        </div>
+      </div>
+
+      <div class="rounded-xl overflow-hidden border-0 shadow-none">
+        <div class="overflow-x-auto">
+          <table class="w-full text-start border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-100 dark:bg-slate-800/80 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                <th class="py-3 px-4">{% trans "Date" %}</th>
+                <th class="py-3 px-4">{% trans "Product" %}</th>
+                <th class="py-3 px-4">{% trans "From Bin" %}</th>
+                <th class="py-3 px-4">{% trans "To Bin" %}</th>
+                <th class="py-3 px-4 text-end">{% trans "Qty" %}</th>
+                <th class="py-3 px-4">{% trans "Notes" %}</th>
+                <th class="py-3 px-4">{% trans "By" %}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--border)]">
+              {% for m in bin_move_logs %}
+                <tr class="hover:bg-indigo-50/40 dark:hover:bg-indigo-950/20 transition-colors">
+                  <td class="py-2.5 px-4 font-mono text-[var(--text-muted)] whitespace-nowrap">{{ m.created_at|date:"d/m/Y H:i" }}</td>
+                  <td class="py-2.5 px-4 font-bold text-[var(--text)]">{{ m.product.name }}</td>
+                  <td class="py-2.5 px-4 text-[var(--text)]">{{ m.location.name|default:"—" }}</td>
+                  <td class="py-2.5 px-4 text-[var(--text)]">{{ m.destination_location.name|default:"—" }}</td>
+                  <td class="py-2.5 px-4 text-end font-mono font-bold text-indigo-600 dark:text-indigo-400">{{ m.abs_quantity|floatformat:"-2" }}</td>
+                  <td class="py-2.5 px-4 text-[var(--text-muted)]">{{ m.notes|default:"—" }}</td>
+                  <td class="py-2.5 px-4 text-[var(--text-muted)]">{{ m.created_by.get_full_name|default:m.created_by.email|default:"—" }}</td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="7" class="py-6 px-4 text-center text-xs text-[var(--text-muted)]">
+                    {% trans "No bin moves recorded yet." %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -2562,6 +2665,129 @@
               class="wh-btn-modal bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
             >
               {% trans "Delete" %}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </template>
+
+  <!-- Grant Transfer Permission Modal -->
+  <template x-teleport="body">
+    <div
+      x-show="moveModalOpen"
+      x-cloak
+      style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+      class="fixed inset-0 flex items-center justify-center p-4 backdrop-blur-xs"
+    >
+      <div
+        @click.away="moveModalOpen = false"
+        class="wh-vibrant-card wh-tint-slate w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
+      >
+        <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+          <h3 class="text-base font-bold text-ink">{% trans "Move Stock Between Bins" %}</h3>
+          <div
+            role="button"
+            tabindex="0"
+            @click="moveModalOpen = false"
+            @keydown.enter.prevent="moveModalOpen = false"
+            aria-label="{% trans 'Close' %}"
+            class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </div>
+        </div>
+
+        <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="move_bin_stock" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "From bin" %} <span class="text-rose-500">*</span></label>
+              <select
+                name="source_location_id"
+                x-model="moveSourceBinId"
+                @change="const prods = moveSourceProducts; if (prods.length > 0) { moveProductId = String(prods[0].product_id); moveQuantity = prods[0].available; } else { moveProductId = ''; moveQuantity = ''; } if (moveTargetBinId === moveSourceBinId) { const t = moveTargetBins[0]; moveTargetBinId = t ? String(t.id) : ''; }"
+                required
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)]"
+              >
+                <option value="">{% trans "Select source bin..." %}</option>
+                <template x-for="b in moveSourceBins" :key="b.id">
+                  <option :value="b.id" x-text="b.name + (b.code ? ' (' + b.code + ')' : '')"></option>
+                </template>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "To bin" %} <span class="text-rose-500">*</span></label>
+              <select
+                name="target_location_id"
+                x-model="moveTargetBinId"
+                required
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)]"
+              >
+                <option value="">{% trans "Select destination bin..." %}</option>
+                <template x-for="b in moveTargetBins" :key="b.id">
+                  <option :value="b.id" x-text="b.storage_name + ' → ' + b.name + (b.code ? ' (' + b.code + ')' : '')"></option>
+                </template>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Product" %}</label>
+              <select
+                name="product_id"
+                x-model="moveProductId"
+                @change="onMoveProductChange()"
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)]"
+              >
+                <option value="">{% trans "All products in source bin" %}</option>
+                <template x-for="p in moveSourceProducts" :key="p.product_id + '_' + p.location_id">
+                  <option :value="p.product_id" x-text="p.product_name + ' (' + p.available + ' avail)'"></option>
+                </template>
+              </select>
+            </div>
+
+            <div x-show="moveProductId">
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Quantity" %}</label>
+              <input
+                type="number"
+                name="quantity"
+                x-model="moveQuantity"
+                step="any"
+                min="0.0001"
+                style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+                class="w-full text-xs font-mono rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Notes" %}</label>
+            <textarea
+              name="notes"
+              x-model="moveNotes"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button
+              type="button"
+              @click="moveModalOpen = false"
+              class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer"
+            >
+              {% trans "Cancel" %}
+            </button>
+            <button
+              type="submit"
+              class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              {% trans "Move Stock" %}
             </button>
           </div>
         </form>
