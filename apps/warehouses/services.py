@@ -352,7 +352,34 @@ def ensure_warehouse_storage_locations(warehouse: Warehouse) -> tuple[InventoryL
         internal_loc.custom_storage_type = internal_st
         internal_loc.save(update_fields=["custom_storage_type", "updated_at"])
 
+    _ensure_default_bin_for_storage(sellable_loc)
+    _ensure_default_bin_for_storage(internal_loc)
+
     return sellable_loc, internal_loc
+
+
+def _ensure_default_bin_for_storage(storage_loc: InventoryLocation) -> InventoryLocation:
+    """Ensure a default stock-holding bin exists under a storage partition."""
+    existing = InventoryLocation.all_tenants.filter(
+        organization_id=storage_loc.organization_id,
+        parent=storage_loc,
+    ).first()
+    if existing:
+        return existing
+    base_code = storage_loc.code.strip().upper() if storage_loc.code else f"LOC-{storage_loc.pk}"
+    return InventoryLocation.all_tenants.create(
+        organization_id=storage_loc.organization_id,
+        warehouse_id=storage_loc.warehouse_id,
+        branch_id=storage_loc.branch_id,
+        parent=storage_loc,
+        name="Default Bin",
+        code=f"{base_code}-BIN-01",
+        location_type=LocationType.SUB_LOCATION,
+        storage_type=storage_loc.storage_type,
+        custom_storage_type_id=storage_loc.custom_storage_type_id,
+        is_stock_holding=True,
+        is_active=storage_loc.is_active,
+    )
 
 
 @transaction.atomic
@@ -420,6 +447,7 @@ def create_warehouse_storage_type(
         address=address,
         notes=notes or description,
     )
+    _ensure_default_bin_for_storage(location)
 
     logger.info("Storage type '%s' (can_sell=%s) created for warehouse %s", name, can_sell, warehouse.name)
     return storage_type, location

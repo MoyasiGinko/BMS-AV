@@ -187,7 +187,7 @@
             id="storage_type_select"
             name="storage_type_id"
             x-model="selectedStorageTypeId"
-            @change="selectedLocationId = ''"
+            @change="selectedLocationId = filteredBins.length ? String(filteredBins[0].id) : ''"
             class="w-full h-11 text-xs sm:text-sm py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-ink focus:ring-2 focus:ring-indigo-500"
           >
             <option value="">{% trans "-- Select Storage --" %}</option>
