@@ -208,6 +208,38 @@ def _build_intake_form_context(request: HttpRequest, org: Any) -> dict[str, Any]
         initial_wh_id = default_wh.pk if default_wh else None
 
     storage_types = selectors.list_warehouse_storage_types(organization=org, active_only=True)
+    storage_types_data = [
+        {
+            "id": st.pk,
+            "warehouse_id": st.warehouse_id,
+            "name": st.name,
+            "code": st.code,
+        }
+        for st in storage_types
+    ]
+    bin_locations = (
+        InventoryLocation.all_tenants.filter(
+            organization=org,
+            is_active=True,
+            parent_id__isnull=False,
+        )
+        .select_related("parent")
+        .order_by("name")
+    )
+    bins_data = []
+    for loc in bin_locations:
+        cst_id = loc.custom_storage_type_id
+        parent_cursor = loc.parent
+        while not cst_id and parent_cursor is not None:
+            cst_id = parent_cursor.custom_storage_type_id
+            parent_cursor = parent_cursor.parent
+        bins_data.append({
+            "id": loc.pk,
+            "warehouse_id": loc.warehouse_id,
+            "storage_type_id": cst_id,
+            "name": loc.name,
+            "code": loc.code or "",
+        })
     products = (
         Product.all_tenants.filter(organization=org, is_active=True)
         .select_related("category", "unit")
@@ -258,6 +290,8 @@ def _build_intake_form_context(request: HttpRequest, org: Any) -> dict[str, Any]
         "organization": org,
         "warehouses": warehouses,
         "storage_types": storage_types,
+        "storage_types_data": storage_types_data,
+        "bins_data": bins_data,
         "products": products,
         "products_data": products_data,
         "initial_wh_id": initial_wh_id,

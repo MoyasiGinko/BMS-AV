@@ -11,10 +11,31 @@
 
 {% block content %}
 {{ products_data|json_script:"products-catalog" }}
+{{ storage_types_data|json_script:"storage-types-data" }}
+{{ bins_data|json_script:"bins-data" }}
 
 <div
   x-data="{
     catalog: JSON.parse(document.getElementById('products-catalog')?.textContent || '{}'),
+    storageTypesData: JSON.parse(document.getElementById('storage-types-data')?.textContent || '[]'),
+    binsData: JSON.parse(document.getElementById('bins-data')?.textContent || '[]'),
+    selectedWarehouseId: '{{ initial_wh_id|default:'' }}',
+    selectedStorageTypeId: '',
+    selectedLocationId: '',
+    get filteredStorageTypes() {
+      if (!this.selectedWarehouseId) return [];
+      return this.storageTypesData.filter(
+        st => String(st.warehouse_id) === String(this.selectedWarehouseId)
+      );
+    },
+    get filteredBins() {
+      if (!this.selectedWarehouseId || !this.selectedStorageTypeId) return [];
+      return this.binsData.filter(
+        b =>
+          String(b.warehouse_id) === String(this.selectedWarehouseId) &&
+          String(b.storage_type_id) === String(this.selectedStorageTypeId)
+      );
+    },
     rows: [
       { product_id: '', variant_id: '', quantity: '1', unit_cost: '', batch_number: '', expiry_date: '', notes: '' }
     ],
@@ -131,8 +152,8 @@
         </span>
       </div>
 
-      <!-- Top Row: Facility, Storage Type, Origin Source, Receipt Date (All 44px) -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- Top Row: Facility, Storage, Bin, Intake Source, Receipt Date -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         
         <!-- Target Warehouse -->
         <div>
@@ -142,35 +163,59 @@
           <select
             id="warehouse_select"
             name="warehouse_id"
+            x-model="selectedWarehouseId"
+            @change="selectedStorageTypeId = ''; selectedLocationId = ''"
             required
             class="w-full h-11 text-xs sm:text-sm py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-ink font-semibold focus:ring-2 focus:ring-indigo-500"
           >
             <option value="">{% trans "-- Select Warehouse --" %}</option>
             {% for wh in warehouses %}
-              <option value="{{ wh.pk }}" {% if initial_wh_id == wh.pk or wh.is_default %}selected{% endif %}>
-                {% if wh.branch %}🏬 {{ wh.branch.name }} — {% elif wh.is_central %}🏭 {% endif %}{{ wh.name }}
+              <option value="{{ wh.pk }}" {% if initial_wh_id == wh.pk %}selected{% endif %}>
+                {% if wh.branch %}{{ wh.branch.name }} — {% endif %}{{ wh.name }}
               </option>
             {% endfor %}
           </select>
           <p class="text-[11px] text-muted mt-1">{% trans "Facility receiving this inventory batch." %}</p>
         </div>
 
-        <!-- Storage Type / Zone -->
+        <!-- Storage (Filtered by Selected Warehouse) -->
         <div>
           <label for="storage_type_select" class="block text-xs font-semibold text-ink mb-1.5">
-            {% trans "Storage Type / Zone" %}
+            {% trans "Storage" %}
           </label>
           <select
             id="storage_type_select"
             name="storage_type_id"
+            x-model="selectedStorageTypeId"
+            @change="selectedLocationId = ''"
             class="w-full h-11 text-xs sm:text-sm py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-ink focus:ring-2 focus:ring-indigo-500"
           >
-            <option value="">{% trans "General Warehouse Storage" %}</option>
-            {% for st in storage_types %}
-              <option value="{{ st.pk }}">{{ st.name }} ({{ st.get_temperature_display|default:st.code }})</option>
-            {% endfor %}
+            <option value="">{% trans "-- Select Storage --" %}</option>
+            <template x-for="st in filteredStorageTypes" :key="st.id">
+              <option :value="st.id" x-text="st.name + (st.code ? ' (' + st.code + ')' : '')"></option>
+            </template>
           </select>
-          <p class="text-[11px] text-muted mt-1">{% trans "Specific climate or storage zone." %}</p>
+          <p class="text-[11px] text-muted mt-1">{% trans "Storage inside the selected warehouse." %}</p>
+        </div>
+
+        <!-- Bin / Sub-location (Filtered by Selected Storage) -->
+        <div>
+          <label for="location_select" class="block text-xs font-semibold text-ink mb-1.5">
+            {% trans "Bin (Optional)" %}
+          </label>
+          <select
+            id="location_select"
+            name="location_id"
+            x-model="selectedLocationId"
+            :disabled="!selectedStorageTypeId"
+            class="w-full h-11 text-xs sm:text-sm py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-ink focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
+          >
+            <option value="" x-text="selectedStorageTypeId ? '{% trans "Storage Root (No specific bin)" %}' : '{% trans "Select storage first..." %}'"></option>
+            <template x-for="b in filteredBins" :key="b.id">
+              <option :value="b.id" x-text="b.name + (b.code ? ' (' + b.code + ')' : '')"></option>
+            </template>
+          </select>
+          <p class="text-[11px] text-muted mt-1">{% trans "Bins inside the selected storage." %}</p>
         </div>
 
         <!-- Intake Type -->
@@ -220,7 +265,7 @@
             type="text"
             id="supplier_input"
             name="supplier_name"
-            placeholder="{% trans 'e.g. Acme Supplies Ltd, Central Kitchen' %}"
+            placeholder="{% trans 'e.g. Fresh Farms Ltd, Central Kitchen' %}"
             class="w-full h-11 px-3 text-xs sm:text-sm rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-ink placeholder:text-muted/60 focus:ring-2 focus:ring-indigo-500"
           />
         </div>

@@ -255,6 +255,15 @@ class InventoryLocationForm(forms.Form):
         required=False,
         widget=forms.Select(attrs={"class": "form-select"}),
     )
+    storage_type = forms.CharField(
+        label=_("Storage Type"),
+        max_length=64,
+        required=False,
+    )
+    custom_storage_type_id = forms.IntegerField(
+        label=_("Custom Storage Type"),
+        required=False,
+    )
     is_stock_holding = forms.BooleanField(
         label=_("Stock Holding"),
         required=False,

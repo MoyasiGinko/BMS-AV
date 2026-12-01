@@ -14,7 +14,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods
 
 from apps.core.money import format_money
-from apps.inventory.models import InventoryLocation, StockLevel
+from apps.inventory.models import InventoryLocation, LocationType, StockLevel, StorageType
 from apps.tenancy import selectors as tenancy_selectors
 from apps.tenancy.models import Branch, Organization, Warehouse
 from apps.warehouses import selectors, services
@@ -54,6 +54,8 @@ def _handle_location_post(request: HttpRequest, org: Organization) -> HttpRespon
         can_sell = request.POST.get("can_sell") in ("on", "true", "1")
         is_default = request.POST.get("is_default_sellable") in ("on", "true", "1")
         desc = request.POST.get("description", "").strip()
+        address = request.POST.get("address", "").strip()
+        notes = request.POST.get("notes", "").strip()
         try:
             st, _loc = services.create_warehouse_storage_type(
                 organization=org,
@@ -63,6 +65,8 @@ def _handle_location_post(request: HttpRequest, org: Organization) -> HttpRespon
                 can_sell=can_sell,
                 is_default_sellable=is_default,
                 description=desc,
+                address=address,
+                notes=notes,
                 actor=request.user,
             )
             messages.success(request, _("Storage '%(name)s' created.") % {"name": st.name})
@@ -72,12 +76,22 @@ def _handle_location_post(request: HttpRequest, org: Organization) -> HttpRespon
 
     if action == "delete":
         loc_id = request.POST.get("location_id")
+        target_loc_id = request.POST.get("target_location_id")
         loc = selectors.get_inventory_location(organization=org, location_id=loc_id)
+        target_loc = (
+            selectors.get_inventory_location(organization=org, location_id=target_loc_id)
+            if target_loc_id
+            else None
+        )
         if loc:
             try:
-                services.delete_inventory_location(location=loc, actor=request.user)
+                services.delete_inventory_location(
+                    location=loc,
+                    target_location=target_loc,
+                    actor=request.user,
+                )
                 messages.success(request, _("Location '%(name)s' deactivated.") % {"name": loc.name})
-            except ValidationError as exc:
+            except Exception as exc:
                 messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
         return_url = request.POST.get("return_url")
         if return_url in ("detail", "storage") and wh_id:
@@ -94,24 +108,42 @@ def _handle_location_post(request: HttpRequest, org: Organization) -> HttpRespon
         parent = selectors.get_inventory_location(organization=org, location_id=parent_id) if parent_id else None
         warehouse = selectors.get_warehouse_by_id(organization=org, warehouse_id=w_id) if w_id else None
         branch = tenancy_selectors.get_branch_by_id(organization_id=org.pk, branch_id=br_id) if br_id else None
+        cst_id = form.cleaned_data.get("custom_storage_type_id")
+        custom_storage_type = (
+            selectors.get_warehouse_storage_type(organization=org, storage_type_id=cst_id)
+            if cst_id
+            else None
+        )
+        storage_type_val = form.cleaned_data.get("storage_type") or None
 
         try:
             if loc_id:
                 loc = selectors.get_inventory_location(organization=org, location_id=loc_id)
                 if loc:
-                    services.update_inventory_location(
-                        location=loc,
-                        name=form.cleaned_data["name"],
-                        code=form.cleaned_data["code"],
-                        location_type=form.cleaned_data["location_type"],
-                        parent=parent,
-                        warehouse=warehouse,
-                        branch=branch,
-                        is_stock_holding=form.cleaned_data["is_stock_holding"],
-                        is_active=form.cleaned_data["is_active"],
-                        address=form.cleaned_data["address"],
-                        notes=form.cleaned_data["notes"],
-                    )
+                    submitted_name = form.cleaned_data["name"].strip()
+                    if (
+                        loc.parent_id is None
+                        and loc.warehouse
+                        and not submitted_name.startswith(f"{loc.warehouse.name} - ")
+                    ):
+                        submitted_name = f"{loc.warehouse.name} - {submitted_name}"
+                    update_kwargs: dict[str, Any] = {
+                        "location": loc,
+                        "name": submitted_name,
+                        "code": form.cleaned_data["code"],
+                        "location_type": form.cleaned_data["location_type"],
+                        "parent": parent,
+                        "warehouse": warehouse,
+                        "branch": branch,
+                        "custom_storage_type": custom_storage_type,
+                        "is_stock_holding": form.cleaned_data["is_stock_holding"],
+                        "is_active": form.cleaned_data["is_active"],
+                        "address": form.cleaned_data["address"],
+                        "notes": form.cleaned_data["notes"],
+                    }
+                    if storage_type_val:
+                        update_kwargs["storage_type"] = storage_type_val
+                    services.update_inventory_location(**update_kwargs)
                     messages.success(request, _("Location '%(name)s' updated.") % {"name": loc.name})
             else:
                 new_loc = services.create_inventory_location(
@@ -257,8 +289,16 @@ def _build_facility_location_tree(
             "location_type_display": loc.get_location_type_display(),
             "full_path": loc.full_path,
             "storage_type": loc.storage_type,
+            "custom_storage_type_id": loc.custom_storage_type_id,
             "custom_storage_type_name": (
                 loc.custom_storage_type.name if loc.custom_storage_type else ""
+            ),
+            "is_default_storage": bool(
+                (loc.custom_storage_type and loc.custom_storage_type.code in ("SELLABLE", "INTERNAL"))
+                or (
+                    loc.parent_id is None
+                    and (loc.code or "").upper().endswith(("-SELL", "-SELLABLE", "-INTERNAL"))
+                )
             ),
             "can_sell": loc.can_sell,
             "is_stock_holding": loc.is_stock_holding,
@@ -398,6 +438,7 @@ def location_list_view(request: HttpRequest) -> HttpResponse:
     warehouses = selectors.list_warehouses(organization=org, active_only=False)
     branches = tenancy_selectors.list_organization_branches(organization_id=org.pk)
     storage_types = selectors.list_warehouse_storage_types(organization=org, active_only=True)
+    all_storage_types = selectors.list_warehouse_storage_types(organization=org, active_only=False)
 
     return render(
         request,
@@ -409,6 +450,9 @@ def location_list_view(request: HttpRequest) -> HttpResponse:
             "warehouses": warehouses,
             "branches": branches,
             "storage_types": storage_types,
+            "all_storage_types": all_storage_types,
+            "location_types": LocationType.choices,
+            "storage_type_choices": StorageType.choices,
             "total_facilities": len(facilities_tree),
             "total_locations": total_locations,
             "sellable_locations_count": sellable_locations_count,
@@ -424,21 +468,38 @@ def location_list_view(request: HttpRequest) -> HttpResponse:
     )
 
 
+def _get_transfer_permission(org: Organization, route_id: Any) -> Any:
+    if not route_id:
+        return None
+    from apps.warehouses.models import WarehouseTransferPermission  # noqa: PLC0415
+
+    return (
+        WarehouseTransferPermission.all_tenants.filter(organization=org, pk=route_id)
+        .select_related("source_warehouse", "destination_warehouse")
+        .first()
+    )
+
+
 def _handle_route_delete(request: HttpRequest, org: Organization) -> None:
     route_id = request.POST.get("route_id")
-    route = selectors.get_supply_route(organization=org, route_id=route_id)
-    if route:
-        services.delete_supply_route(route=route, actor=request.user)
+    perm = _get_transfer_permission(org, route_id)
+    if perm:
+        services.revoke_transfer_permission(
+            organization=org,
+            source_warehouse=perm.source_warehouse,
+            destination_warehouse=perm.destination_warehouse,
+            actor=request.user,
+        )
         messages.success(request, _("Supply route removed."))
 
 
 def _handle_route_toggle_active(request: HttpRequest, org: Organization) -> None:
     route_id = request.POST.get("route_id")
-    route = selectors.get_supply_route(organization=org, route_id=route_id)
-    if route:
-        new_state = not route.is_active
-        services.update_supply_route(
-            route=route,
+    perm = _get_transfer_permission(org, route_id)
+    if perm:
+        new_state = not perm.is_active
+        services.update_warehouse_transfer_permission(
+            permission=perm,
             is_active=new_state,
             actor=request.user,
         )
@@ -448,16 +509,26 @@ def _handle_route_toggle_active(request: HttpRequest, org: Organization) -> None
 
 def _handle_route_edit(request: HttpRequest, org: Organization) -> None:
     route_id = request.POST.get("route_id")
-    route = selectors.get_supply_route(organization=org, route_id=route_id)
-    if not route:
+    perm = _get_transfer_permission(org, route_id)
+    if not perm:
         messages.error(request, _("Supply route not found."))
         return
 
     try:
         priority = int(request.POST.get("priority", 1))
-        lead_time_days = int(request.POST.get("lead_time_days", 0))
+        lead_time_days = int(request.POST.get("lead_time_days", 1))
         is_preferred = request.POST.get("is_preferred") in ("on", "true", "1", True)
         can_auto_replenish = request.POST.get("can_auto_replenish") in ("on", "true", "1", True)
+        can_request = (
+            request.POST.get("can_request") in ("on", "true", "1", True)
+            if "can_request" in request.POST
+            else None
+        )
+        can_dispatch = (
+            request.POST.get("can_dispatch") in ("on", "true", "1", True)
+            if "can_dispatch" in request.POST
+            else None
+        )
         is_active = (
             request.POST.get("is_active") in ("on", "true", "1", True)
             if "is_active" in request.POST
@@ -465,8 +536,10 @@ def _handle_route_edit(request: HttpRequest, org: Organization) -> None:
         )
         notes = request.POST.get("notes", "").strip()
 
-        services.update_supply_route(
-            route=route,
+        services.update_warehouse_transfer_permission(
+            permission=perm,
+            can_request=can_request,
+            can_dispatch=can_dispatch,
             priority=priority,
             lead_time_days=lead_time_days,
             is_preferred=is_preferred,
@@ -481,40 +554,54 @@ def _handle_route_edit(request: HttpRequest, org: Organization) -> None:
 
 
 def _handle_route_create(request: HttpRequest, org: Organization) -> None:
-    form = StockSupplyRouteForm(request.POST)
-    if not form.is_valid():
-        for err_list in form.errors.values():
-            for err in err_list:
-                messages.error(request, err)
-        return
+    src_wh_id = request.POST.get("source_warehouse_id")
+    dst_wh_id = request.POST.get("destination_warehouse_id")
+    src_wh = selectors.get_warehouse_by_id(organization=org, warehouse_id=src_wh_id) if src_wh_id else None
+    dst_wh = selectors.get_warehouse_by_id(organization=org, warehouse_id=dst_wh_id) if dst_wh_id else None
 
-    src_id = form.cleaned_data["source_location_id"]
-    dst_id = form.cleaned_data["destination_location_id"]
-    src = selectors.get_inventory_location(organization=org, location_id=src_id)
-    dst = selectors.get_inventory_location(organization=org, location_id=dst_id)
+    if src_wh is None and request.POST.get("source_location_id"):
+        src_loc = selectors.get_inventory_location(
+            organization=org, location_id=request.POST.get("source_location_id")
+        )
+        src_wh = getattr(src_loc, "warehouse", None)
+    if dst_wh is None and request.POST.get("destination_location_id"):
+        dst_loc = selectors.get_inventory_location(
+            organization=org, location_id=request.POST.get("destination_location_id")
+        )
+        dst_wh = getattr(dst_loc, "warehouse", None)
 
-    if not src or not dst:
-        messages.error(request, _("Invalid source or destination location."))
+    if not src_wh or not dst_wh:
+        messages.error(request, _("Invalid source or destination warehouse."))
         return
 
     try:
-        services.create_supply_route(
+        priority = int(request.POST.get("priority", 1))
+        lead_time_days = int(request.POST.get("lead_time_days", 1))
+        is_preferred = request.POST.get("is_preferred") in ("on", "true", "1", True)
+        can_auto_replenish = request.POST.get("can_auto_replenish") in ("on", "true", "1", True)
+        can_request = request.POST.get("can_request", "on") in ("on", "true", "1", True)
+        can_dispatch = request.POST.get("can_dispatch", "on") in ("on", "true", "1", True)
+        notes = request.POST.get("notes", "").strip()
+
+        services.grant_transfer_permission(
             organization=org,
-            source_location=src,
-            destination_location=dst,
-            priority=form.cleaned_data["priority"],
-            lead_time_days=form.cleaned_data["lead_time_days"],
-            is_preferred=form.cleaned_data["is_preferred"],
-            can_auto_replenish=form.cleaned_data["can_auto_replenish"],
-            notes=form.cleaned_data["notes"],
+            source_warehouse=src_wh,
+            destination_warehouse=dst_wh,
+            can_request=can_request,
+            can_dispatch=can_dispatch,
+            priority=priority,
+            lead_time_days=lead_time_days,
+            is_preferred=is_preferred,
+            can_auto_replenish=can_auto_replenish,
+            notes=notes,
             actor=request.user,
         )
         messages.success(
             request,
             _("Supply route '%(src)s -> %(dst)s' configured.")
-            % {"src": src.name, "dst": dst.name},
+            % {"src": src_wh.name, "dst": dst_wh.name},
         )
-    except ValidationError as exc:
+    except (ValueError, ValidationError) as exc:
         messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
 
 
@@ -537,6 +624,8 @@ def _handle_supply_route_post(request: HttpRequest, org: Organization) -> HttpRe
         can_sell = request.POST.get("can_sell") in ("on", "true", "1")
         is_default = request.POST.get("is_default_sellable") in ("on", "true", "1")
         desc = request.POST.get("description", "").strip()
+        address = request.POST.get("address", "").strip()
+        notes = request.POST.get("notes", "").strip()
         try:
             st, _loc = services.create_warehouse_storage_type(
                 organization=org,
@@ -546,6 +635,8 @@ def _handle_supply_route_post(request: HttpRequest, org: Organization) -> HttpRe
                 can_sell=can_sell,
                 is_default_sellable=is_default,
                 description=desc,
+                address=address,
+                notes=notes,
                 actor=request.user,
             )
             messages.success(request, _("Storage '%(name)s' created.") % {"name": st.name})
@@ -557,6 +648,23 @@ def _handle_supply_route_post(request: HttpRequest, org: Organization) -> HttpRe
         _handle_route_delete(request, org)
     elif action == "toggle_active":
         _handle_route_toggle_active(request, org)
+    elif action == "toggle_warehouse_transfer_authorization":
+        wh_id = request.POST.get("warehouse_id")
+        req_val = request.POST.get("requires_authorization") in ("1", "true", "True", "on")
+        wh = selectors.get_warehouse_by_id(organization=org, warehouse_id=wh_id) if wh_id else None
+        if wh:
+            services.set_warehouse_transfer_authorization_requirement(
+                organization=org,
+                warehouse=wh,
+                requires_authorization=req_val,
+                actor=request.user,
+            )
+            msg = (
+                _("Transfer authorization required for %(wh)s.")
+                if req_val
+                else _("Transfer authorization disabled for %(wh)s.")
+            )
+            messages.success(request, msg % {"wh": wh.name})
     elif action == "edit":
         _handle_route_edit(request, org)
     else:
@@ -579,18 +687,39 @@ def supply_route_list_view(request: HttpRequest) -> HttpResponse:
             raise PermissionDenied(_("You do not have permission to manage supply routes."))
         return _handle_supply_route_post(request, org)
 
-    routes = selectors.list_supply_routes(organization=org, active_only=False)
-    locations = selectors.list_inventory_locations(organization=org, is_stock_holding=True)
+    routes = list(selectors.list_warehouse_transfer_permissions(organization_id=org.pk))
+    warehouses = list(
+        Warehouse.all_tenants.filter(organization=org, is_active=True).order_by("name")
+    )
+
+    outbound_by_wh: dict[int, list[Any]] = {}
+    inbound_by_wh: dict[int, list[Any]] = {}
+    for r in routes:
+        outbound_by_wh.setdefault(r.source_warehouse_id, []).append(r)
+        inbound_by_wh.setdefault(r.destination_warehouse_id, []).append(r)
+
+    warehouse_tree = []
+    for wh in warehouses:
+        out_list = outbound_by_wh.get(wh.pk, [])
+        in_list = inbound_by_wh.get(wh.pk, [])
+        warehouse_tree.append({
+            "warehouse": wh,
+            "outbound": out_list,
+            "inbound": in_list,
+            "outbound_count": len(out_list),
+            "inbound_count": len(in_list),
+            "total_count": len(out_list) + len(in_list),
+        })
 
     locations_payload = [
         {
-            "id": loc.pk,
-            "name": loc.name,
-            "type_display": loc.get_location_type_display(),
-            "is_warehouse": bool(loc.warehouse_id or "warehouse" in loc.location_type.lower() or "hub" in loc.location_type.lower()),
-            "is_outlet": bool(loc.branch_id or "outlet" in loc.location_type.lower() or "store" in loc.location_type.lower()),
+            "id": wh.pk,
+            "name": wh.name,
+            "type_display": wh.get_warehouse_type_display(),
+            "is_warehouse": not wh.is_branch_warehouse,
+            "is_outlet": wh.is_branch_warehouse,
         }
-        for loc in locations
+        for wh in warehouses
     ]
 
     return render(
@@ -599,10 +728,13 @@ def supply_route_list_view(request: HttpRequest) -> HttpResponse:
         {
             "organization": org,
             "routes": routes,
-            "locations": locations,
+            "warehouses": warehouses,
+            "warehouse_tree": warehouse_tree,
             "locations_payload": locations_payload,
-            "total_routes": routes.count(),
-            "preferred_count": routes.filter(is_preferred=True).count(),
+            "total_warehouses": len(warehouses),
+            "total_routes": len(routes),
+            "active_routes_count": sum(1 for r in routes if r.is_active),
+            "preferred_count": sum(1 for r in routes if r.is_preferred),
             "can_manage": can_manage,
             "active_subtab": "routes",
         },

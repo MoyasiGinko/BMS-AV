@@ -1129,7 +1129,7 @@ def test_warehouse_transfer_authorization_policy_default_and_branch_requirement(
         destination_warehouse=wh_b,
     ) is True
 
-    # 2. Enable transfer authorization requirement for the branch
+    # 2. Branch-level flag alone does not enforce authorization on warehouse-to-warehouse transfers
     wh_services.set_branch_transfer_authorization_requirement(
         organization=org,
         branch=branch,
@@ -1138,8 +1138,23 @@ def test_warehouse_transfer_authorization_policy_default_and_branch_requirement(
     )
     branch.refresh_from_db()
     assert branch.requires_transfer_authorization is True
+    assert wh_services.transfer_requires_authorization(
+        organization=org,
+        source_warehouse=wh_a,
+        destination_warehouse=wh_b,
+    ) is False
 
-    # Now transfers involving wh_a (which is connected to branch) REQUIRE authorization
+    # Enable transfer authorization requirement on the warehouse itself
+    wh_services.set_warehouse_transfer_authorization_requirement(
+        organization=org,
+        warehouse=wh_a,
+        requires_authorization=True,
+        actor=user,
+    )
+    wh_a.refresh_from_db()
+    assert wh_a.requires_transfer_authorization is True
+
+    # Now transfers involving wh_a REQUIRE authorization
     assert wh_services.transfer_requires_authorization(
         organization=org,
         source_warehouse=wh_a,
@@ -1167,15 +1182,15 @@ def test_warehouse_transfer_authorization_policy_default_and_branch_requirement(
         destination_warehouse=wh_b,
     ) is True
 
-    # 4. Disable transfer authorization requirement for the branch
-    wh_services.set_branch_transfer_authorization_requirement(
+    # 4. Disable transfer authorization requirement on the warehouse
+    wh_services.set_warehouse_transfer_authorization_requirement(
         organization=org,
-        branch=branch,
+        warehouse=wh_a,
         requires_authorization=False,
         actor=user,
     )
-    branch.refresh_from_db()
-    assert branch.requires_transfer_authorization is False
+    wh_a.refresh_from_db()
+    assert wh_a.requires_transfer_authorization is False
 
     # Revoke route permission
     wh_services.revoke_transfer_permission(

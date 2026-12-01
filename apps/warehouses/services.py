@@ -365,6 +365,8 @@ def create_warehouse_storage_type(
     can_sell: bool = True,
     is_default_sellable: bool = False,
     description: str = "",
+    address: str = "",
+    notes: str = "",
     actor: Any = None,
 ) -> tuple[WarehouseStorageType, InventoryLocation]:
     """Create a dynamic storage type and associated stock-holding location for a warehouse."""
@@ -415,7 +417,8 @@ def create_warehouse_storage_type(
         custom_storage_type=storage_type,
         is_stock_holding=True,
         is_active=True,
-        notes=description,
+        address=address,
+        notes=notes or description,
     )
 
     logger.info("Storage type '%s' (can_sell=%s) created for warehouse %s", name, can_sell, warehouse.name)
@@ -430,9 +433,12 @@ def _sync_storage_type_locations(storage_type: WarehouseStorageType, name: str |
             loc.is_active = is_active
             loc_updates.append("is_active")
         if can_sell is not None:
-            loc.location_type = LocationType.SELLABLE_STORAGE if can_sell else LocationType.INTERNAL_STORAGE
-            loc_updates.append("location_type")
-        if name is not None and storage_type.warehouse:
+            loc.storage_type = StorageType.SELLABLE if can_sell else StorageType.INTERNAL_USE
+            loc_updates.append("storage_type")
+            if loc.parent_id is None:
+                loc.location_type = LocationType.SELLABLE_STORAGE if can_sell else LocationType.INTERNAL_STORAGE
+                loc_updates.append("location_type")
+        if name is not None and storage_type.warehouse and loc.parent_id is None:
             loc.name = f"{storage_type.warehouse.name} - {storage_type.name}"
             loc_updates.append("name")
         loc.save(update_fields=list(set(loc_updates)))
@@ -539,23 +545,196 @@ def toggle_storage_type_sellable(
 
 
 @transaction.atomic
+def _is_default_storage_location(location: InventoryLocation) -> bool:
+    """Return True if this location is one of the two protected default warehouse storages."""
+    cst = getattr(location, "custom_storage_type", None)
+    if cst and cst.code in ("SELLABLE", "INTERNAL"):
+        return True
+    if location.parent_id is None and location.warehouse_id:
+        code = (location.code or "").upper()
+        if code.endswith("-SELL") or code.endswith("-SELLABLE") or code.endswith("-INTERNAL"):
+            return True
+    return False
+
+
+def _collect_descendant_location_ids(location: InventoryLocation) -> list[int]:
+    """Collect the location ID and all nested descendant location IDs."""
+    ids = [location.pk]
+    frontier = [location.pk]
+    while frontier:
+        children = list(
+            InventoryLocation.all_tenants.filter(
+                organization_id=location.organization_id,
+                parent_id__in=frontier,
+            ).values_list("pk", flat=True)
+        )
+        new_ids = [cid for cid in children if cid not in ids]
+        if not new_ids:
+            break
+        ids.extend(new_ids)
+        frontier = new_ids
+    return ids
+
+
+@transaction.atomic
+def _move_stock_between_locations(
+    *,
+    organization: Organization,
+    source_location_ids: list[int],
+    target_location: InventoryLocation,
+    reason_label: str,
+    actor: Any = None,
+) -> int:
+    """Move all on-hand and reserved stock from source locations to target_location."""
+    if target_location.organization_id != organization.pk or not target_location.is_active:
+        raise ValidationError(_("Destination storage must be an active storage in this organization."))
+    if target_location.pk in source_location_ids:
+        raise ValidationError(_("Destination storage cannot be the same as the storage being deleted."))
+
+    src_levels = list(
+        StockLevel.all_tenants.select_for_update()
+        .filter(
+            organization=organization,
+            location_id__in=source_location_ids,
+        )
+        .select_related("product", "variant", "warehouse", "location")
+    )
+    active_levels = [
+        sl for sl in src_levels if sl.on_hand > Decimal("0") or sl.reserved > Decimal("0")
+    ]
+    if not active_levels:
+        return 0
+
+    dest_warehouse = target_location.warehouse
+    moved_count = 0
+    created_by = actor if getattr(actor, "is_authenticated", False) else None
+
+    for src_sl in active_levels:
+        qty = src_sl.on_hand
+        res_qty = src_sl.reserved
+        target_wh = dest_warehouse or src_sl.warehouse
+
+        dst_sl = (
+            StockLevel.all_tenants.select_for_update()
+            .filter(
+                organization=organization,
+                warehouse=target_wh,
+                location=target_location,
+                product=src_sl.product,
+                variant=src_sl.variant,
+            )
+            .first()
+        )
+        if dst_sl is None:
+            dst_sl = StockLevel.all_tenants.create(
+                organization=organization,
+                warehouse=target_wh,
+                location=target_location,
+                product=src_sl.product,
+                variant=src_sl.variant,
+                on_hand=Decimal("0"),
+                reserved=Decimal("0"),
+                avg_cost=src_sl.avg_cost,
+            )
+
+        new_qty = dst_sl.on_hand + qty
+        if new_qty > Decimal("0") and qty > Decimal("0"):
+            total_val = (dst_sl.on_hand * dst_sl.avg_cost) + (qty * src_sl.avg_cost)
+            dst_sl.avg_cost = (total_val / new_qty).quantize(Decimal("0.0001"))
+
+        dst_sl.on_hand = new_qty
+        dst_sl.reserved = dst_sl.reserved + res_qty
+        dst_sl.save(update_fields=["on_hand", "reserved", "avg_cost", "updated_at"])
+
+        if qty > Decimal("0"):
+            total_cost = (qty * src_sl.avg_cost).quantize(Decimal("0.0001"))
+            note = f"Moved on storage deletion ({reason_label} -> {target_location.name})"
+            StockMovement.all_tenants.create(
+                organization=organization,
+                warehouse=src_sl.warehouse,
+                location=src_sl.location,
+                destination_location=target_location,
+                product=src_sl.product,
+                variant=src_sl.variant,
+                type=MovementType.TRANSFER_OUT,
+                quantity=-qty,
+                unit_cost=src_sl.avg_cost,
+                total_cost=-total_cost,
+                reference_type="inventory.InventoryLocation",
+                reference_id=str(src_sl.location_id or ""),
+                notes=note,
+                created_by=created_by,
+            )
+            StockMovement.all_tenants.create(
+                organization=organization,
+                warehouse=target_wh,
+                location=target_location,
+                destination_location=target_location,
+                product=src_sl.product,
+                variant=src_sl.variant,
+                type=MovementType.TRANSFER_IN,
+                quantity=qty,
+                unit_cost=src_sl.avg_cost,
+                total_cost=total_cost,
+                reference_type="inventory.InventoryLocation",
+                reference_id=str(target_location.pk),
+                notes=note,
+                created_by=created_by,
+            )
+
+        src_sl.on_hand = Decimal("0")
+        src_sl.reserved = Decimal("0")
+        src_sl.save(update_fields=["on_hand", "reserved", "updated_at"])
+        moved_count += 1
+
+    return moved_count
+
+
+@transaction.atomic
 def delete_warehouse_storage_type(
     *,
     storage_type: WarehouseStorageType,
+    target_location: InventoryLocation | None = None,
     actor: Any = None,
 ) -> None:
-    """Safely delete or deactivate a storage type."""
-    loc_ids = list(storage_type.inventory_locations.values_list("pk", flat=True))
+    """Safely delete or deactivate a storage type after moving any stock."""
+    if storage_type.code in ("SELLABLE", "INTERNAL"):
+        raise ValidationError(_("Default Sellable and Not Sellable storages cannot be deleted."))
+
+    direct_locs = list(storage_type.inventory_locations.all())
+    all_loc_ids: list[int] = []
+    for loc in direct_locs:
+        for lid in _collect_descendant_location_ids(loc):
+            if lid not in all_loc_ids:
+                all_loc_ids.append(lid)
+
+    has_stock = StockLevel.all_tenants.filter(
+        organization=storage_type.organization,
+        location_id__in=all_loc_ids,
+        on_hand__gt=0,
+    ).exists()
+    if has_stock:
+        if target_location is None:
+            raise ValidationError(_("Select a destination storage to move existing stock before deleting."))
+        _move_stock_between_locations(
+            organization=storage_type.organization,
+            source_location_ids=all_loc_ids,
+            target_location=target_location,
+            reason_label=storage_type.name,
+            actor=actor,
+        )
+
     has_movements = StockMovement.all_tenants.filter(
         organization=storage_type.organization,
-        location_id__in=loc_ids,
+        location_id__in=all_loc_ids,
     ).exists()
 
     if has_movements:
         update_warehouse_storage_type(storage_type=storage_type, is_active=False, actor=actor)
+        InventoryLocation.all_tenants.filter(pk__in=all_loc_ids).update(is_active=False)
         logger.info("Storage type %s deactivated due to historical movements", storage_type.name)
     else:
-        storage_type.inventory_locations.all().delete()
+        InventoryLocation.all_tenants.filter(pk__in=all_loc_ids).delete()
         storage_type.delete()
         logger.info("Storage type %s deleted", storage_type.name)
 
@@ -1098,14 +1277,25 @@ def grant_transfer_permission(
     can_request: bool = True,
     can_dispatch: bool = True,
     priority: int = 1,
+    lead_time_days: int = 1,
+    is_preferred: bool = False,
+    can_auto_replenish: bool = True,
+    is_active: bool = True,
     notes: str = "",
     actor: Any = None,
 ) -> WarehouseTransferPermission:
-    """Grant stock transfer authorization between two warehouses."""
+    """Grant stock transfer authorization / supply route between two warehouses."""
     if source_warehouse.pk == destination_warehouse.pk:
         raise ValidationError(_("Source and destination warehouses cannot be the same."))
     if source_warehouse.organization_id != organization.pk or destination_warehouse.organization_id != organization.pk:
         raise ValidationError(_("Both warehouses must belong to the active organization."))
+
+    if is_preferred:
+        WarehouseTransferPermission.all_tenants.filter(
+            organization=organization,
+            destination_warehouse=destination_warehouse,
+            is_preferred=True,
+        ).exclude(source_warehouse=source_warehouse).update(is_preferred=False)
 
     perm, _created = WarehouseTransferPermission.objects.update_or_create(
         organization=organization,
@@ -1115,12 +1305,60 @@ def grant_transfer_permission(
             "can_request": can_request,
             "can_dispatch": can_dispatch,
             "priority": priority,
-            "is_active": True,
+            "lead_time_days": max(0, int(lead_time_days)),
+            "is_preferred": is_preferred,
+            "can_auto_replenish": can_auto_replenish,
+            "is_active": is_active,
             "notes": notes.strip(),
             "created_by": actor if getattr(actor, "is_authenticated", False) else None,
         },
     )
     return perm
+
+
+@transaction.atomic
+def update_warehouse_transfer_permission(
+    *,
+    permission: WarehouseTransferPermission,
+    can_request: bool | None = None,
+    can_dispatch: bool | None = None,
+    priority: int | None = None,
+    lead_time_days: int | None = None,
+    is_preferred: bool | None = None,
+    can_auto_replenish: bool | None = None,
+    is_active: bool | None = None,
+    notes: str | None = None,
+    actor: Any = None,
+) -> WarehouseTransferPermission:
+    """Update a warehouse transfer permission / supply route."""
+    update_fields = ["updated_at"]
+    if is_preferred:
+        WarehouseTransferPermission.all_tenants.filter(
+            organization=permission.organization,
+            destination_warehouse=permission.destination_warehouse,
+            is_preferred=True,
+        ).exclude(pk=permission.pk).update(is_preferred=False)
+
+    for attr, val in (
+        ("can_request", can_request),
+        ("can_dispatch", can_dispatch),
+        ("priority", priority),
+        ("is_preferred", is_preferred),
+        ("can_auto_replenish", can_auto_replenish),
+        ("is_active", is_active),
+    ):
+        if val is not None:
+            setattr(permission, attr, val)
+            update_fields.append(attr)
+    if lead_time_days is not None:
+        permission.lead_time_days = max(0, int(lead_time_days))
+        update_fields.append("lead_time_days")
+    if notes is not None:
+        permission.notes = notes.strip()
+        update_fields.append("notes")
+
+    permission.save(update_fields=update_fields)
+    return permission
 
 
 @transaction.atomic
@@ -1195,26 +1433,13 @@ def transfer_requires_authorization(
     destination_warehouse: Warehouse,
 ) -> bool:
     """
-    Return True if either warehouse or any associated branch has transfer authorization enabled.
+    Return True if either warehouse has transfer authorization enabled.
     By default, warehouse-to-warehouse transfers do NOT require transfer authorization.
     """
-    if (
+    return bool(
         getattr(source_warehouse, "requires_transfer_authorization", False)
         or getattr(destination_warehouse, "requires_transfer_authorization", False)
-    ):
-        return True
-
-    # Check branches associated with source warehouse
-    for b in get_warehouse_connected_branches(organization=organization, warehouse=source_warehouse):
-        if getattr(b, "requires_transfer_authorization", False):
-            return True
-
-    # Check branches associated with destination warehouse
-    for b in get_warehouse_connected_branches(organization=organization, warehouse=destination_warehouse):
-        if getattr(b, "requires_transfer_authorization", False):
-            return True
-
-    return False
+    )
 
 
 def is_transfer_authorized(
@@ -1431,6 +1656,8 @@ def update_inventory_location(
         "parent",
         "branch",
         "warehouse",
+        "storage_type",
+        "custom_storage_type",
         "is_stock_holding",
         "is_active",
         "address",
@@ -1440,18 +1667,78 @@ def update_inventory_location(
         if f in allowed_fields:
             setattr(location, f, v)
     location.save()
+
+    cst = getattr(location, "custom_storage_type", None)
+    if cst and location.parent_id is None:
+        st_updates = ["updated_at"]
+        if "name" in fields and fields["name"]:
+            clean_name = str(fields["name"]).strip()
+            wh_name = getattr(location.warehouse, "name", "")
+            prefix = f"{wh_name} - " if wh_name else ""
+            if prefix and clean_name.startswith(prefix):
+                clean_name = clean_name[len(prefix):]
+            if clean_name and cst.name != clean_name:
+                cst.name = clean_name
+                st_updates.append("name")
+        if "storage_type" in fields and fields["storage_type"] in (StorageType.SELLABLE, StorageType.INTERNAL_USE):
+            can_sell_val = fields["storage_type"] == StorageType.SELLABLE
+            if cst.can_sell != can_sell_val:
+                cst.can_sell = can_sell_val
+                st_updates.append("can_sell")
+        if "notes" in fields and cst.description != fields["notes"]:
+            cst.description = fields["notes"] or ""
+            st_updates.append("description")
+        if "is_active" in fields and cst.is_active != bool(fields["is_active"]):
+            cst.is_active = bool(fields["is_active"])
+            st_updates.append("is_active")
+        if len(st_updates) > 1:
+            cst.save(update_fields=st_updates)
+
     logger.info("InventoryLocation updated: %s", location.pk)
     return location
 
 
 @transaction.atomic
-def delete_inventory_location(*, location: InventoryLocation, actor: Any = None) -> None:
-    """Soft-deactivate an inventory location or delete if safe."""
-    has_levels = StockLevel.all_tenants.filter(location=location, on_hand__gt=0).exists()
+def delete_inventory_location(
+    *,
+    location: InventoryLocation,
+    target_location: InventoryLocation | None = None,
+    actor: Any = None,
+) -> None:
+    """Soft-deactivate an inventory location after moving any stock to target_location."""
+    if _is_default_storage_location(location):
+        raise ValidationError(_("Default Sellable and Not Sellable storages cannot be deleted."))
+
+    source_ids = _collect_descendant_location_ids(location)
+    has_levels = StockLevel.all_tenants.filter(
+        organization=location.organization,
+        location_id__in=source_ids,
+        on_hand__gt=0,
+    ).exists()
     if has_levels:
-        raise InvalidMovement(_("Cannot delete location with active stock on hand. Move or adjust stock first."))
-    location.is_active = False
-    location.save(update_fields=["is_active", "updated_at"])
+        if target_location is None:
+            raise InvalidMovement(
+                _("Select a destination storage to move existing stock before deleting.")
+            )
+        _move_stock_between_locations(
+            organization=location.organization,
+            source_location_ids=source_ids,
+            target_location=target_location,
+            reason_label=location.name,
+            actor=actor,
+        )
+
+    InventoryLocation.all_tenants.filter(pk__in=source_ids).update(is_active=False)
+    cst = getattr(location, "custom_storage_type", None)
+    if cst and cst.code not in ("SELLABLE", "INTERNAL"):
+        still_active = InventoryLocation.all_tenants.filter(
+            organization=location.organization,
+            custom_storage_type=cst,
+            is_active=True,
+        ).exists()
+        if not still_active:
+            cst.is_active = False
+            cst.save(update_fields=["is_active", "updated_at"])
     logger.info("InventoryLocation deactivated: %s", location.pk)
 
 

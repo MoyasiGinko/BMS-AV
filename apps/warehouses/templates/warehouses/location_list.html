@@ -14,10 +14,14 @@
   x-data="{
     modalOpen: false,
     isEdit: false,
+    createMode: 'storage',
+    editTitle: '{% trans "Edit Storage" %}',
     locId: '',
     name: '',
     code: '',
     locationType: 'sub_location',
+    storageType: 'sellable',
+    customStorageTypeId: '',
     parentId: '',
     warehouseId: '{{ selected_warehouse|default:'' }}',
     branchId: '{{ selected_branch|default:'' }}',
@@ -67,6 +71,7 @@
     },
     openCreate(parentLocId, whId, brId) {
       this.isEdit = false;
+      this.createMode = 'storage';
       this.locId = '';
       this.name = '';
       this.code = '';
@@ -84,12 +89,33 @@
       this.syncWarehouseQuery(this.warehouseId);
       this.modalOpen = true;
     },
-    openEdit(id, name, code, type, parentId, whId, brId, stockHolding, active, addr, notes) {
+    openAddBin(parentLocId, whId, brId) {
+      this.isEdit = false;
+      this.createMode = 'bin';
+      this.locId = '';
+      this.name = '';
+      this.code = '';
+      this.locationType = 'sub_location';
+      this.parentId = parentLocId || '';
+      this.warehouseId = whId || '';
+      this.branchId = brId || '';
+      this.isStockHolding = true;
+      this.isActive = true;
+      this.address = '';
+      this.notes = '';
+      this.warehouseDropdownOpen = false;
+      this.syncWarehouseQuery(this.warehouseId);
+      this.modalOpen = true;
+    },
+    openEdit(id, name, code, type, parentId, whId, brId, stockHolding, active, addr, notes, storageType, customStorageTypeId) {
       this.isEdit = true;
+      this.editTitle = (parentId || type === 'sub_location') ? '{% trans "Edit Bin" %}' : '{% trans "Edit Storage" %}';
       this.locId = id;
       this.name = name;
       this.code = code;
       this.locationType = type;
+      this.storageType = storageType || 'sellable';
+      this.customStorageTypeId = customStorageTypeId || '';
       this.parentId = parentId || '';
       this.warehouseId = whId || '';
       this.branchId = brId || '';
@@ -129,16 +155,6 @@
           {% trans "Collapse All" %}
         </button>
       </div>
-      {% if can_manage %}
-        <button
-          type="button"
-          @click="openCreate()"
-          class="wh-btn-header bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer inline-flex items-center gap-1.5"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-          {% trans "Create Storage" %}
-        </button>
-      {% endif %}
     </div>
   </div>
 
@@ -237,14 +253,17 @@
         <!-- Level 1: Facility Container Header -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[var(--border)]/60">
           <div class="flex items-center gap-3">
-            <button
-              type="button"
+            <div
+              role="button"
+              tabindex="0"
               @click="toggleFacility(facilityKey)"
+              @keydown.enter.prevent="toggleFacility(facilityKey)"
               aria-label="{% trans 'Toggle facility' %}"
-              class="w-7 h-7 rounded-lg bg-[var(--surface-2)] flex items-center justify-center text-[var(--text)] transition cursor-pointer hover:bg-[var(--border)] shrink-0"
+              class="w-7 h-7 rounded-lg bg-[var(--surface-2)] flex items-center justify-center text-ink transition cursor-pointer hover:bg-[var(--border)] shrink-0"
             >
               <svg
                 class="w-4 h-4 transition-transform duration-200"
+                style="color: var(--text);"
                 :class="isFacilityCollapsed(facilityKey) ? '-rotate-90' : 'rotate-0'"
                 fill="none"
                 stroke="currentColor"
@@ -253,7 +272,7 @@
               >
                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
               </svg>
-            </button>
+            </div>
 
             <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 {% if fac.facility_type == 'warehouse' %}bg-cyan-100 text-cyan-800 dark:bg-cyan-950/80 dark:text-cyan-300{% elif fac.facility_type == 'branch' %}bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300{% else %}bg-[var(--surface-2)] text-[var(--text-muted)]{% endif %}">
               {% if fac.facility_type == 'warehouse' %}
@@ -301,6 +320,19 @@
             </div>
           </div>
 
+          {% if can_manage and fac.facility_type == 'warehouse' %}
+            <div class="flex items-center gap-2 self-end sm:self-auto shrink-0">
+              <button
+                type="button"
+                @click.stop="openCreate('', '{{ fac.id }}', '')"
+                class="h-7 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition cursor-pointer inline-flex items-center gap-1 shadow-xs"
+              >
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                {% trans "Create Storage" %}
+              </button>
+            </div>
+          {% endif %}
+
         </div>
 
         <!-- Level 2 & 3: Facility Partitions & Recursive Bins -->
@@ -340,10 +372,22 @@
                   <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-[var(--surface-2)] text-[var(--text)] font-mono">
                     {{ root.descendant_count }} {% trans "nodes" %}
                   </span>
+                  <span class="wh-status-active-badge inline-flex items-center gap-1 text-xs font-bold font-mono" title="{% trans 'Total stock balance' %}">
+                    {{ root.stock_balance_display }}
+                  </span>
                   {% if can_manage %}
                     <button
                       type="button"
-                      @click="openEdit('{{ root.id }}', '{{ root.name|escapejs }}', '{{ root.code|default:''|escapejs }}', '{{ root.location_type }}', '{{ root.parent_id|default:'' }}', '{% if fac.facility_type == 'warehouse' %}{{ fac.id }}{% endif %}', '{% if fac.facility_type == 'branch' %}{{ fac.id }}{% endif %}', {{ root.is_stock_holding|lower }}, {{ root.is_active|lower }}, '{{ root.address|default:''|escapejs }}', '{{ root.notes|default:''|escapejs }}')"
+                      @click.stop="openAddBin('{{ root.id }}', '{% if fac.facility_type == 'warehouse' %}{{ fac.id }}{% endif %}', '{% if fac.facility_type == 'branch' %}{{ fac.id }}{% endif %}')"
+                      class="h-7 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs transition cursor-pointer inline-flex items-center gap-1 shadow-xs"
+                      title="{% trans 'Add bin under this storage' %}"
+                    >
+                      <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                      {% trans "Add Bin" %}
+                    </button>
+                    <button
+                      type="button"
+                      @click="openEdit('{{ root.id }}', '{{ root.title|default:root.name|escapejs }}', '{{ root.code|default:''|escapejs }}', '{{ root.location_type }}', '{{ root.parent_id|default:'' }}', '{% if fac.facility_type == 'warehouse' %}{{ fac.id }}{% endif %}', '{% if fac.facility_type == 'branch' %}{{ fac.id }}{% endif %}', {{ root.is_stock_holding|lower }}, {{ root.is_active|lower }}, '{{ root.address|default:''|escapejs }}', '{{ root.notes|default:''|escapejs }}', '{{ root.storage_type|default:'sellable' }}', '{{ root.custom_storage_type_id|default:'' }}')"
                       class="h-7 px-2.5 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--border)] text-[var(--text)] font-semibold text-xs transition cursor-pointer inline-flex items-center gap-1"
                       title="{% trans 'Edit storage' %}"
                     >
@@ -398,11 +442,12 @@
     >
       <div
         @click.away="modalOpen = false"
-        class="wh-vibrant-card wh-tint-slate w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5"
+        :class="isEdit ? 'max-w-xl' : 'max-w-md'"
+        class="wh-vibrant-card wh-tint-slate w-full rounded-2xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
       >
         <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
           <h3 class="text-base font-bold text-ink">
-            <span x-text="isEdit ? '{% trans "Edit Storage" %}' : '{% trans "Create Warehouse Storage Type" %}'"></span>
+            <span x-text="isEdit ? editTitle : (createMode === 'bin' ? '{% trans "Add Bin" %}' : '{% trans "Create Storage" %}')"></span>
           </h3>
           <div
             role="button"
@@ -418,61 +463,18 @@
 
         <!-- Create Warehouse Storage Type Form -->
         <form
-          x-show="!isEdit"
+          x-show="!isEdit && createMode === 'storage'"
           method="post"
           action="{% url 'warehouses:location_list' %}"
-          @submit="if (!warehouseId) { $event.preventDefault(); warehouseDropdownOpen = true; }"
           class="space-y-4"
         >
           {% csrf_token %}
           <input type="hidden" name="action" value="create_storage_type" />
           <input type="hidden" name="warehouse_id" :value="warehouseId" />
 
-          <div class="relative" @click.away="warehouseDropdownOpen = false">
-            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Warehouse" %} <span class="text-rose-500">*</span></label>
-            <div class="relative">
-              <input
-                type="text"
-                x-model="warehouseQuery"
-                @focus="warehouseDropdownOpen = true"
-                @click="warehouseDropdownOpen = true"
-                @input="warehouseDropdownOpen = true; warehouseId = ''"
-                placeholder="{% trans "Select or search warehouse..." %}"
-                autocomplete="off"
-                required
-                style="padding-inline-start: 0.875rem !important; padding-inline-end: 2.5rem !important;"
-                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
-              />
-              <span
-                class="pointer-events-none absolute flex items-center text-[var(--text-muted)]"
-                style="inset-inline-end: 0.875rem; top: 50%; transform: translateY(-50%);"
-              >
-                <svg class="w-4 h-4 transition-transform duration-150" :class="warehouseDropdownOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-              </span>
-            </div>
-            <div
-              x-show="warehouseDropdownOpen"
-              x-cloak
-              style="background-color: var(--surface);"
-              class="absolute z-50 mt-1.5 w-full max-h-52 overflow-y-auto rounded-xl border border-[var(--border)] shadow-xl p-1.5 space-y-0.5"
-            >
-              <template x-for="wh in filteredWarehouses" :key="wh.id">
-                <div
-                  role="option"
-                  tabindex="0"
-                  @click="selectWarehouse(wh)"
-                  @keydown.enter.prevent="selectWarehouse(wh)"
-                  class="w-full text-start px-3 py-2 rounded-lg text-xs hover:bg-[var(--surface-2)] flex items-center justify-between gap-3 cursor-pointer transition-colors"
-                  :class="warehouseId === String(wh.id) ? 'bg-[var(--surface-2)] font-bold text-[var(--brand-600)]' : 'text-[var(--text)]'"
-                >
-                  <span x-text="wh.name" class="truncate"></span>
-                  <span x-show="wh.code" x-text="wh.code" class="font-mono text-[11px] text-[var(--text-muted)] shrink-0"></span>
-                </div>
-              </template>
-              <div x-show="filteredWarehouses.length === 0" class="px-3 py-2.5 text-xs text-[var(--text-muted)] italic">
-                {% trans "No matching warehouses found." %}
-              </div>
-            </div>
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[var(--surface-2)] text-xs">
+            <span class="font-semibold text-muted">{% trans "Warehouse" %}</span>
+            <span class="font-bold text-ink truncate" x-text="warehouseQuery"></span>
           </div>
 
           <div>
@@ -501,21 +503,55 @@
             />
           </div>
 
-          <div class="space-y-3 pt-3 border-t border-[var(--border)]/50">
-            <label class="flex items-start gap-2.5 cursor-pointer">
-              <input type="checkbox" name="can_sell" x-model="stCanSell" class="mt-0.5 rounded text-[var(--brand-600)] shrink-0" />
+          <div class="space-y-3.5 pt-3 border-t border-[var(--border)]/50">
+            <input type="hidden" name="can_sell" :value="stCanSell ? 'on' : ''" />
+            <input type="hidden" name="is_default_sellable" :value="(stCanSell && stDefault) ? 'on' : ''" />
+
+            <div
+              role="switch"
+              tabindex="0"
+              :aria-checked="stCanSell"
+              @click="stCanSell = !stCanSell; if (!stCanSell) stDefault = false;"
+              @keydown.space.prevent="stCanSell = !stCanSell; if (!stCanSell) stDefault = false;"
+              @keydown.enter.prevent="stCanSell = !stCanSell; if (!stCanSell) stDefault = false;"
+              class="flex items-start justify-between gap-3 cursor-pointer select-none"
+            >
               <div class="space-y-0.5">
                 <span class="block text-xs font-semibold text-ink">{% trans "Can sell products from this storage" %}</span>
                 <span class="block text-[11px] leading-relaxed text-muted">
                   {% trans "Allows retail branches, POS checkouts, and customer invoices to draw inventory from here." %}
                 </span>
               </div>
-            </label>
+              <span
+                class="relative shrink-0 mt-0.5 rounded-full transition-colors duration-200"
+                :style="stCanSell ? 'position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 9999px; background-color: #4f46e5; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);' : 'position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 9999px; background-color: rgba(148, 163, 184, 0.45); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);'"
+              >
+                <span
+                  class="transition-all duration-200"
+                  :style="stCanSell ? 'position: absolute; display: block; width: 18px; height: 18px; top: 3px; inset-inline-start: 23px; border-radius: 9999px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.14);' : 'position: absolute; display: block; width: 18px; height: 18px; top: 3px; inset-inline-start: 3px; border-radius: 9999px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.14);'"
+                ></span>
+              </span>
+            </div>
+          </div>
 
-            <label x-show="stCanSell" class="flex items-center gap-2.5 cursor-pointer">
-              <input type="checkbox" name="is_default_sellable" x-model="stDefault" class="rounded text-[var(--brand-600)] shrink-0" />
-              <span class="text-xs font-medium text-ink">{% trans "Set as default sales source for this warehouse" %}</span>
-            </label>
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Physical address" %}</label>
+            <textarea
+              name="address"
+              x-model="address"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Notes" %}</label>
+            <textarea
+              name="notes"
+              x-model="notes"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
           </div>
 
           <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
@@ -535,90 +571,194 @@
           </div>
         </form>
 
-        <!-- Edit Existing Node Form -->
-        <form x-show="isEdit" method="post" action="{% url 'warehouses:location_list' %}" class="space-y-4">
+        <!-- Add Bin Form -->
+        <form
+          x-show="!isEdit && createMode === 'bin'"
+          method="post"
+          action="{% url 'warehouses:location_list' %}"
+          class="space-y-4"
+        >
           {% csrf_token %}
-          <input type="hidden" name="action" value="update" />
-          <input type="hidden" name="location_id" :value="locId" />
-          <input type="hidden" name="is_stock_holding" value="on" />
-          <input type="hidden" name="is_active" value="on" />
-          <input type="hidden" name="code" :value="code" />
+          <input type="hidden" name="location_type" value="sub_location" />
+          <input type="hidden" name="parent_id" :value="parentId" />
           <input type="hidden" name="warehouse_id" :value="warehouseId" />
           <input type="hidden" name="branch_id" :value="branchId" />
-          <input type="hidden" name="parent_id" :value="parentId" />
+          <input type="hidden" name="is_stock_holding" value="on" />
+          <input type="hidden" name="is_active" value="on" />
 
           <div>
-            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Storage name" %} <span class="text-rose-500">*</span></label>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Bin or location name" %} <span class="text-rose-500">*</span></label>
             <input
               type="text"
               name="name"
               x-model="name"
               required
+              placeholder="{% trans "e.g. Zone A, Aisle 2, Bin 10" %}"
               style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
               class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
             />
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Type of storage" %} <span class="text-rose-500">*</span></label>
-            <select
-              name="location_type"
-              x-model="locationType"
-              style="padding-inline-start: 0.875rem !important; padding-inline-end: 2rem !important;"
-              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)]"
-            >
-              <option value="sub_location">{% trans "Storage Bin / Sub-location" %}</option>
-              <option value="aisle">{% trans "Aisle" %}</option>
-              <option value="rack">{% trans "Pallet Rack" %}</option>
-              <option value="shelf">{% trans "Shelf Tier" %}</option>
-              <option value="central_warehouse">{% trans "Facility Storage Partition" %}</option>
-              <option value="intransit">{% trans "In-Transit Staging" %}</option>
-            </select>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Location code" %}</label>
+            <input
+              type="text"
+              name="code"
+              x-model="code"
+              placeholder="{% trans "e.g. B-01" %}"
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+              class="w-full text-xs font-mono uppercase rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            />
           </div>
 
-          <div class="relative" @click.away="warehouseDropdownOpen = false">
-            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Warehouse" %}</label>
-            <div class="relative">
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Physical address" %}</label>
+            <textarea
+              name="address"
+              x-model="address"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Notes" %}</label>
+            <textarea
+              name="notes"
+              x-model="notes"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button
+              type="button"
+              @click="modalOpen = false"
+              class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer"
+            >
+              {% trans "Cancel" %}
+            </button>
+            <button
+              type="submit"
+              class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              {% trans "Add" %}
+            </button>
+          </div>
+        </form>
+
+        <!-- Edit Existing Node Form -->
+        <form x-show="isEdit" method="post" action="{% url 'warehouses:location_list' %}" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="update" />
+          <input type="hidden" name="location_id" :value="locId" />
+          <input type="hidden" name="warehouse_id" :value="warehouseId" />
+          <input type="hidden" name="location_type" :value="locationType" />
+          <input type="hidden" name="branch_id" :value="branchId" />
+          <input type="hidden" name="parent_id" :value="parentId" />
+          <input type="hidden" name="custom_storage_type_id" :value="customStorageTypeId" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Name" %} <span class="text-rose-500">*</span></label>
               <input
                 type="text"
-                x-model="warehouseQuery"
-                @focus="warehouseDropdownOpen = true"
-                @click="warehouseDropdownOpen = true"
-                @input="warehouseDropdownOpen = true; warehouseId = ''"
-                placeholder="{% trans "Select or search warehouse..." %}"
-                autocomplete="off"
-                style="padding-inline-start: 0.875rem !important; padding-inline-end: 2.5rem !important;"
+                name="name"
+                x-model="name"
+                required
                 class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
               />
-              <span
-                class="pointer-events-none absolute flex items-center text-[var(--text-muted)]"
-                style="inset-inline-end: 0.875rem; top: 50%; transform: translateY(-50%);"
-              >
-                <svg class="w-4 h-4 transition-transform duration-150" :class="warehouseDropdownOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-              </span>
             </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Location code" %}</label>
+              <input
+                type="text"
+                name="code"
+                x-model="code"
+                placeholder="{% trans "e.g. BIN-01" %}"
+                class="w-full text-xs font-mono uppercase rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Warehouse" %}</label>
+              <input
+                type="text"
+                :value="warehouseQuery || '{% trans "None" %}'"
+                disabled
+                readonly
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text-muted)] opacity-75 cursor-not-allowed"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Storage type" %}</label>
+              <select
+                name="storage_type"
+                x-model="storageType"
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)]"
+              >
+                <option value="sellable">{% trans "Sellable" %}</option>
+                <option value="internal_use">{% trans "Not sellable" %}</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Physical address" %}</label>
+            <textarea
+              name="address"
+              x-model="address"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Notes" %}</label>
+            <textarea
+              name="notes"
+              x-model="notes"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <input type="hidden" name="is_stock_holding" :value="isStockHolding ? 'on' : ''" />
+          <input type="hidden" name="is_active" :value="isActive ? 'on' : ''" />
+
+          <div class="pt-3 border-t border-[var(--border)]/50">
             <div
-              x-show="warehouseDropdownOpen"
-              x-cloak
-              style="background-color: var(--surface);"
-              class="absolute z-50 mt-1.5 w-full max-h-52 overflow-y-auto rounded-xl border border-[var(--border)] shadow-xl p-1.5 space-y-0.5"
+              role="switch"
+              tabindex="0"
+              :aria-checked="isActive"
+              @click="isActive = !isActive"
+              @keydown.space.prevent="isActive = !isActive"
+              @keydown.enter.prevent="isActive = !isActive"
+              class="flex items-start justify-between gap-3 cursor-pointer select-none"
             >
-              <template x-for="wh in filteredWarehouses" :key="wh.id">
-                <div
-                  role="option"
-                  tabindex="0"
-                  @click="selectWarehouse(wh)"
-                  @keydown.enter.prevent="selectWarehouse(wh)"
-                  class="w-full text-start px-3 py-2 rounded-lg text-xs hover:bg-[var(--surface-2)] flex items-center justify-between gap-3 cursor-pointer transition-colors"
-                  :class="warehouseId === String(wh.id) ? 'bg-[var(--surface-2)] font-bold text-[var(--brand-600)]' : 'text-[var(--text)]'"
-                >
-                  <span x-text="wh.name" class="truncate"></span>
-                  <span x-show="wh.code" x-text="wh.code" class="font-mono text-[11px] text-[var(--text-muted)] shrink-0"></span>
-                </div>
-              </template>
-              <div x-show="filteredWarehouses.length === 0" class="px-3 py-2.5 text-xs text-[var(--text-muted)] italic">
-                {% trans "No matching warehouses found." %}
+              <div class="space-y-0.5">
+                <span
+                  class="block text-xs font-semibold"
+                  :class="isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--text-muted)]'"
+                  x-text="isActive ? '{% trans "Active" %}' : '{% trans "Inactive" %}'"
+                ></span>
+                <span
+                  class="block text-[11px] leading-relaxed text-muted"
+                  x-text="isActive ? '{% trans "Usable for stock, transfers, and sales." %}' : '{% trans "Hidden from lists and blocked from new stock moves." %}'"
+                ></span>
               </div>
+              <span
+                class="relative shrink-0 mt-0.5 rounded-full transition-colors duration-200"
+                :style="isActive ? 'position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 9999px; background-color: #10b981; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);' : 'position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 9999px; background-color: rgba(148, 163, 184, 0.45); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);'"
+              >
+                <span
+                  class="transition-all duration-200"
+                  :style="isActive ? 'position: absolute; display: block; width: 18px; height: 18px; top: 3px; inset-inline-start: 23px; border-radius: 9999px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.14);' : 'position: absolute; display: block; width: 18px; height: 18px; top: 3px; inset-inline-start: 3px; border-radius: 9999px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.14);'"
+                ></span>
+              </span>
             </div>
           </div>
 

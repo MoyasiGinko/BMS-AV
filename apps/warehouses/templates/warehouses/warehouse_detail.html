@@ -27,12 +27,26 @@
     })(),
     locModalOpen: false,
     isLocEdit: false,
+    locEditTitle: '{% trans "Edit Storage" %}',
     locId: '',
     locName: '',
     locCode: '',
     locType: 'sub_location',
     locParentId: '',
     locStockHolding: true,
+    locIsActive: true,
+    locAddress: '',
+    locNotes: '',
+    locStorageType: 'sellable',
+    locCustomStorageTypeId: '',
+    deleteModalOpen: false,
+    deleteAction: 'delete',
+    deletePostUrl: '{% url "warehouses:location_list" %}',
+    deleteLocId: '',
+    deleteStId: '',
+    deleteName: '',
+    deleteHasStock: false,
+    deleteTargetId: '',
     stModalOpen: false,
     permModalOpen: false,
     whEditModalOpen: false,
@@ -128,16 +142,27 @@
       this.locType = 'sub_location';
       this.locParentId = parentId || '';
       this.locStockHolding = true;
+      this.locIsActive = true;
+      this.locAddress = '';
+      this.locNotes = '';
+      this.locStorageType = 'sellable';
+      this.locCustomStorageTypeId = '';
       this.locModalOpen = true;
     },
-    openEditLocation(id, name, code, type, parentId, isStockHolding) {
+    openEditLocation(id, name, code, type, parentId, isStockHolding, isActive, address, notes, storageType, customStorageTypeId) {
       this.isLocEdit = true;
+      this.locEditTitle = (parentId || type === 'sub_location') ? '{% trans "Edit Bin" %}' : '{% trans "Edit Storage" %}';
       this.locId = id;
       this.locName = name;
       this.locCode = code;
       this.locType = type || 'sub_location';
       this.locParentId = parentId || '';
       this.locStockHolding = isStockHolding !== undefined ? isStockHolding : true;
+      this.locIsActive = isActive !== undefined ? isActive : true;
+      this.locAddress = address || '';
+      this.locNotes = notes || '';
+      this.locStorageType = storageType || 'sellable';
+      this.locCustomStorageTypeId = customStorageTypeId || '';
       this.locModalOpen = true;
     },
     openAddStorageType() {
@@ -147,6 +172,18 @@
       this.stDefault = false;
       this.stDesc = '';
       this.stModalOpen = true;
+    },
+    openDeleteStorage(action, locId, stId, name, hasStock) {
+      this.deleteAction = action;
+      this.deletePostUrl = action === 'delete_storage_type'
+        ? '{% url "warehouses:detail" warehouse_id=warehouse.pk %}'
+        : '{% url "warehouses:location_list" %}';
+      this.deleteLocId = locId || '';
+      this.deleteStId = stId || '';
+      this.deleteName = name || '';
+      this.deleteHasStock = !!hasStock;
+      this.deleteTargetId = '';
+      this.deleteModalOpen = true;
     }
   }"
   class="space-y-6 w-full"
@@ -616,7 +653,7 @@
               class="wh-btn-section bg-indigo-600 hover:bg-indigo-700 text-white transition cursor-pointer inline-flex items-center gap-1 shadow-xs"
             >
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-              {% trans "Create" %}
+              {% trans "Create Storage" %}
             </button>
           {% endif %}
         </div>
@@ -625,7 +662,7 @@
       <!-- Storage Types Grid (Symmetrical Bento with Zero Borders & Zero White Shadow) -->
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {% for st in storage_types %}
-          <div class="wh-vibrant-card wh-storage-bento-card {% if st.can_sell %}wh-tint-emerald{% else %}wh-tint-blue{% endif %} h-44 p-5 rounded-2xl flex flex-col justify-between border-0">
+          <div class="wh-vibrant-card wh-storage-bento-card {% if st.can_sell %}wh-tint-emerald{% else %}wh-tint-blue{% endif %} min-h-[11rem] h-full p-5 rounded-2xl flex flex-col justify-between gap-3 border-0">
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-2 text-sm font-bold text-white">
@@ -633,7 +670,7 @@
                   {{ st.name }}
                 </span>
                 <span class="font-mono text-xs px-2 py-0.5 rounded-md bg-white/20 text-white font-bold border-0 shadow-none">
-                  {{ st.code }}
+                  {{ st.loc_code|default:st.code }}
                 </span>
               </div>
 
@@ -649,13 +686,24 @@
                     {% trans "Internal Use Only" %}
                   </span>
                 {% endif %}
-
-                {% if st.is_default_sellable %}
-                  <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold wh-default-source-badge border-0 shadow-none">
-                    ★ {% trans "Default Sales Source" %}
-                  </span>
-                {% endif %}
               </div>
+
+              {% if st.loc_address or st.loc_notes %}
+                <div class="space-y-1 pt-1.5 text-[11px] text-white/90">
+                  {% if st.loc_address %}
+                    <p class="flex items-start gap-1.5 leading-snug">
+                      <svg class="w-3.5 h-3.5 shrink-0 mt-0.5 text-white/80" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                      <span class="line-clamp-1">{{ st.loc_address }}</span>
+                    </p>
+                  {% endif %}
+                  {% if st.loc_notes %}
+                    <p class="flex items-start gap-1.5 leading-snug text-white/80">
+                      <svg class="w-3.5 h-3.5 shrink-0 mt-0.5 text-white/75" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/></svg>
+                      <span class="line-clamp-2">{{ st.loc_notes }}</span>
+                    </p>
+                  {% endif %}
+                </div>
+              {% endif %}
             </div>
 
             <!-- Quick Action Buttons (Symmetrical Pill Sizing) -->
@@ -674,26 +722,14 @@
                 </form>
 
                 <div class="flex items-center gap-2">
-                  {% if st.can_sell and not st.is_default_sellable %}
-                    <form method="post" class="inline">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="set_default_sellable" />
-                      <input type="hidden" name="storage_type_id" value="{{ st.pk }}" />
-                      <button type="submit" class="wh-btn-row bg-white/20 hover:bg-white/30 text-white cursor-pointer">
-                        {% trans "Default" %}
-                      </button>
-                    </form>
-                  {% endif %}
-
                   {% if st.code != "SELLABLE" and st.code != "INTERNAL" %}
-                    <form method="post" class="inline" onsubmit="return confirm('{% trans "Remove this storage type?" %}');">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="delete_storage_type" />
-                      <input type="hidden" name="storage_type_id" value="{{ st.pk }}" />
-                      <button type="submit" class="wh-btn-row bg-rose-500/30 hover:bg-rose-500/50 text-white cursor-pointer">
-                        {% trans "Delete" %}
-                      </button>
-                    </form>
+                    <button
+                      type="button"
+                      @click.stop="openDeleteStorage('delete_storage_type', '{{ st.loc_id|default:'' }}', '{{ st.pk }}', '{{ st.name|escapejs }}', {{ st.has_stock|yesno:'true,false' }})"
+                      class="wh-btn-row bg-rose-500/30 hover:bg-rose-500/50 text-white cursor-pointer"
+                    >
+                      {% trans "Delete" %}
+                    </button>
                   {% endif %}
                 </div>
               </div>
@@ -714,7 +750,7 @@
           <span class="w-2.5 h-2.5 rounded-full bg-cyan-600"></span>
           <h2 class="text-sm font-bold text-ink">{% trans "Storage Locations & Bins" %}</h2>
           <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-cyan-100 text-cyan-800 dark:bg-cyan-900/60 dark:text-cyan-200">
-            {{ locations.count }} {% trans "mapped" %}
+            {{ storage_hierarchy|length }} {% trans "storages" %}
           </span>
         </div>
       </div>
@@ -762,6 +798,9 @@
                 <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-200 font-mono">
                   {{ node.children|length }} {% trans "bins" %}
                 </span>
+                <span class="wh-status-active-badge inline-flex items-center gap-1 text-xs font-bold font-mono" title="{% trans 'Total stock balance' %}">
+                  {{ node.stock_balance_display }}
+                </span>
                 {% if can_manage and node.root %}
                   <button
                     type="button"
@@ -772,20 +811,25 @@
                     <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
                     {% trans "Add Bin" %}
                   </button>
-                  <form method="post" action="{% url 'warehouses:location_list' %}" class="inline" onsubmit="return confirm('{% trans "Delete this storage partition?" %}');">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="delete" />
-                    <input type="hidden" name="return_url" value="storage" />
-                    <input type="hidden" name="warehouse_id" value="{{ warehouse.pk }}" />
-                    <input type="hidden" name="location_id" value="{{ node.root.pk }}" />
+                  <button
+                    type="button"
+                    @click.stop="openEditLocation('{{ node.root.pk }}', '{{ node.title|default:node.root.name|escapejs }}', '{{ node.root.code|default:''|escapejs }}', '{{ node.root.location_type }}', '{{ node.root.parent_id|default:'' }}', {{ node.root.is_stock_holding|lower }}, {{ node.root.is_active|lower }}, '{{ node.root.address|default:''|escapejs }}', '{{ node.root.notes|default:''|escapejs }}', '{{ node.root.storage_type|default:'sellable' }}', '{{ node.root.custom_storage_type_id|default:'' }}')"
+                    class="h-7 px-2.5 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--border)] text-[var(--text)] font-semibold text-xs transition cursor-pointer inline-flex items-center justify-center"
+                    title="{% trans 'Edit storage' %}"
+                    aria-label="{% trans 'Edit storage' %}"
+                  >
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+                  </button>
+                  {% if not node.is_default_storage %}
                     <button
-                      type="submit"
-                      title="{% trans 'Delete partition' %}"
+                      type="button"
+                      @click.stop="openDeleteStorage('delete', '{{ node.root.pk }}', '', '{{ node.title|default:node.root.name|escapejs }}', {{ node.item_count|yesno:'true,false' }})"
+                      title="{% trans 'Delete storage' %}"
                       class="h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs transition cursor-pointer"
                     >
                       {% trans "Delete" %}
                     </button>
-                  </form>
+                  {% endif %}
                 {% endif %}
               </div>
             </div>
@@ -1980,106 +2024,52 @@
         {% endif %}
       </div>
 
-      <!-- Top Half: Policy Rules & Count Metrics Inside Colored Cards -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <!-- Warehouse Global Policy (Solid Blue Tint) -->
-        <div class="wh-vibrant-card wh-tint-blue p-5 rounded-xl space-y-4 border-0">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase tracking-wider text-white">{% trans "Warehouse Rule" %}</span>
-            {% if warehouse.requires_transfer_authorization %}
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white text-blue-900 shadow-xs border-0">
-                {% trans "Required" %}
-              </span>
-            {% else %}
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/25 text-white border-0 shadow-none">
-                {% trans "Not Needed" %}
-              </span>
-            {% endif %}
-          </div>
+      <!-- Top Half: Warehouse Policy Rule & Route Counts -->
+      <div class="wh-vibrant-card wh-tint-blue p-5 rounded-xl space-y-4 border-0">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-white">{% trans "Warehouse Rule" %}</span>
+          {% if warehouse.requires_transfer_authorization %}
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white text-blue-900 shadow-xs border-0">
+              {% trans "Required" %}
+            </span>
+          {% else %}
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/25 text-white border-0 shadow-none">
+              {% trans "Not Needed" %}
+            </span>
+          {% endif %}
+        </div>
 
-          <!-- Numbers prominently inside the colored card -->
+        <div class="flex flex-wrap items-baseline gap-6">
           <div class="flex items-baseline gap-2.5">
             <span class="text-3xl font-black text-white font-mono leading-none">{{ outbound_permissions.count }}</span>
             <span class="text-xs font-bold text-white/85 uppercase tracking-wider">{% trans "Outbound Destinations" %}</span>
           </div>
-
-          {% if can_manage %}
-            <div class="pt-2 flex items-center justify-between border-t border-white/20">
-              <span class="text-xs text-white/80 font-medium">{% trans "Transfer Authorization" %}</span>
-              <form method="post" class="inline">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="toggle_warehouse_transfer_authorization">
-                <input type="hidden" name="requires_authorization" value="{% if warehouse.requires_transfer_authorization %}0{% else %}1{% endif %}">
-                <button
-                  type="submit"
-                  class="wh-btn-row bg-white text-blue-900 hover:bg-slate-100 font-bold shadow-sm transition cursor-pointer"
-                >
-                  {% if warehouse.requires_transfer_authorization %}
-                    {% trans "Disable" %}
-                  {% else %}
-                    {% trans "Require" %}
-                  {% endif %}
-                </button>
-              </form>
-            </div>
-          {% endif %}
-        </div>
-
-        <!-- Connected Branch Requirement (Solid Cyan Tint) -->
-        <div class="wh-vibrant-card wh-tint-cyan p-5 rounded-xl space-y-4 border-0">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase tracking-wider text-white truncate max-w-[200px]">
-              {% if operational_branch %}
-                {{ operational_branch.name }}
-              {% else %}
-                {% trans "Branch Rule" %}
-              {% endif %}
-            </span>
-            {% if operational_branch %}
-              {% if operational_branch.requires_transfer_authorization %}
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white text-cyan-950 shadow-xs border-0">
-                  {% trans "Required" %}
-                </span>
-              {% else %}
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/25 text-white border-0 shadow-none">
-                  {% trans "Not Needed" %}
-                </span>
-              {% endif %}
-            {% else %}
-              <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white/25 text-white border-0 shadow-none">
-                {% trans "Autonomous" %}
-              </span>
-            {% endif %}
-          </div>
-
-          <!-- Numbers prominently inside the colored card -->
           <div class="flex items-baseline gap-2.5">
             <span class="text-3xl font-black text-white font-mono leading-none">{{ inbound_permissions.count }}</span>
             <span class="text-xs font-bold text-white/85 uppercase tracking-wider">{% trans "Inbound Sources" %}</span>
           </div>
-
-          {% if can_manage and operational_branch %}
-            <div class="pt-2 flex items-center justify-between border-t border-white/20">
-              <span class="text-xs text-white/80 font-medium">{% trans "Branch Handshake" %}</span>
-              <form method="post" class="inline">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="toggle_branch_transfer_authorization">
-                <input type="hidden" name="branch_id" value="{{ operational_branch.pk }}">
-                <input type="hidden" name="requires_authorization" value="{% if operational_branch.requires_transfer_authorization %}0{% else %}1{% endif %}">
-                <button
-                  type="submit"
-                  class="wh-btn-row bg-white text-cyan-950 hover:bg-slate-100 font-bold shadow-sm transition cursor-pointer"
-                >
-                  {% if operational_branch.requires_transfer_authorization %}
-                    {% trans "Disable" %}
-                  {% else %}
-                    {% trans "Require" %}
-                  {% endif %}
-                </button>
-              </form>
-            </div>
-          {% endif %}
         </div>
+
+        {% if can_manage %}
+          <div class="pt-2 flex items-center justify-between border-t border-white/20">
+            <span class="text-xs text-white/80 font-medium">{% trans "Transfer Authorization" %}</span>
+            <form method="post" class="inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle_warehouse_transfer_authorization">
+              <input type="hidden" name="requires_authorization" value="{% if warehouse.requires_transfer_authorization %}0{% else %}1{% endif %}">
+              <button
+                type="submit"
+                class="wh-btn-row bg-white text-blue-900 hover:bg-slate-100 font-bold shadow-sm transition cursor-pointer"
+              >
+                {% if warehouse.requires_transfer_authorization %}
+                  {% trans "Disable" %}
+                {% else %}
+                  {% trans "Require" %}
+                {% endif %}
+              </button>
+            </form>
+          </div>
+        {% endif %}
       </div>
 
       <!-- Bottom Half: Configured Route Permissions Grid (Side-by-side: Outbound on left, Inbound on right) -->
@@ -2107,6 +2097,14 @@
                     <span class="font-mono font-bold">{{ perm.destination_warehouse.code }}</span>
                     <span>&bull;</span>
                     <span class="font-semibold text-blue-800 dark:text-blue-300">{% trans "Priority" %}: P{{ perm.priority }}</span>
+                    <span>&bull;</span>
+                    <span class="font-mono">{{ perm.lead_time_days }}d</span>
+                    {% if perm.is_preferred %}
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 text-[10px] font-bold">★ {% trans "Preferred" %}</span>
+                    {% endif %}
+                    {% if not perm.is_active %}
+                      <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300 text-[10px] font-bold">{% trans "Paused" %}</span>
+                    {% endif %}
                   </div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
@@ -2154,6 +2152,14 @@
                     <span class="font-mono font-bold">{{ perm.source_warehouse.code }}</span>
                     <span>&bull;</span>
                     <span class="font-semibold text-teal-800 dark:text-teal-300">{% trans "Priority" %}: P{{ perm.priority }}</span>
+                    <span>&bull;</span>
+                    <span class="font-mono">{{ perm.lead_time_days }}d</span>
+                    {% if perm.is_preferred %}
+                      <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 text-[10px] font-bold">★ {% trans "Preferred" %}</span>
+                    {% endif %}
+                    {% if not perm.is_active %}
+                      <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300 text-[10px] font-bold">{% trans "Paused" %}</span>
+                    {% endif %}
                   </div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
@@ -2182,391 +2188,681 @@
   </div> <!-- End Tab 4: network / warehouse configs -->
 
   <!-- Add/Edit Sub-location Modal -->
-  <div
-    x-show="locModalOpen"
-    x-cloak
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
-  >
+  <template x-teleport="body">
     <div
-      @click.away="locModalOpen = false"
-      class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl space-y-4"
-    >
-      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
-        <h3 class="text-base font-bold text-[var(--text)]">
-          <span x-text="isLocEdit ? '{% trans "Edit Storage Bin" %}' : '{% trans "Add Storage Bin or Zone" %}'"></span>
-        </h3>
-        <button type="button" @click="locModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)] text-lg cursor-pointer">✕</button>
-      </div>
-
-      <form method="post" action="{% url 'warehouses:location_list' %}" class="space-y-4">
-        {% csrf_token %}
-        <input type="hidden" name="return_url" value="storage" />
-        <input type="hidden" name="warehouse_id" value="{{ warehouse.pk }}" />
-        <input type="hidden" name="location_type" value="sub_location" />
-        <template x-if="isLocEdit">
-          <input type="hidden" name="action" value="update" />
-        </template>
-        <template x-if="isLocEdit">
-          <input type="hidden" name="location_id" :value="locId" />
-        </template>
-
-        <div>
-          <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Bin or location name" %} *</label>
-          <input
-            type="text"
-            name="name"
-            x-model="locName"
-            required
-            placeholder="{% trans "e.g. Zone A, Aisle 2, Bin 10" %}"
-            class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Location code" %}</label>
-          <input
-            type="text"
-            name="code"
-            x-model="locCode"
-            placeholder="{% trans "e.g. B-01" %}"
-            class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)]"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Parent storage node" %}</label>
-          <select
-            name="parent_id"
-            x-model="locParentId"
-            class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)]"
-          >
-            {% if warehouse_loc %}
-              <option value="{{ warehouse_loc.pk }}">({{ warehouse.name }} - {% trans "Facility Root" %})</option>
-            {% endif %}
-            {% for l in locations %}
-              <option value="{{ l.pk }}">{{ l.full_path }}</option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div class="flex items-center gap-2 pt-1">
-          <input type="checkbox" name="is_stock_holding" x-model="locStockHolding" id="stockHoldingCheck" class="rounded text-[var(--brand-600)]" />
-          <label for="stockHoldingCheck" class="text-xs font-medium text-[var(--text)] cursor-pointer">
-            {% trans "Products can be stored directly in this bin" %}
-          </label>
-        </div>
-
-        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
-          <button
-            type="button"
-            @click="locModalOpen = false"
-            class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer"
-          >
-            {% trans "Cancel" %}
-          </button>
-          <button
-            type="submit"
-            class="wh-btn-modal bg-[var(--brand-600)] text-white hover:bg-[var(--brand-700)] cursor-pointer"
-          >
-            <span x-text="isLocEdit ? '{% trans "Save" %}' : '{% trans "Add" %}'"></span>
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-  <!-- Add Storage Type Modal -->
-  <div
-    x-show="stModalOpen"
-    x-cloak
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
-  >
-    <div
-      @click.away="stModalOpen = false"
-      class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl space-y-4"
-    >
-      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
-        <h3 class="text-base font-bold text-[var(--text)]">{% trans "Create Warehouse Storage Type" %}</h3>
-        <button type="button" @click="stModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)] text-lg">✕</button>
-      </div>
-
-      <form method="post" class="space-y-4">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="create_storage_type" />
-
-        <div>
-          <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Storage name" %} *</label>
-          <input
-            type="text"
-            name="name"
-            x-model="stName"
-            required
-            placeholder="{% trans "e.g. Cold Room, Front Display, Raw Materials" %}"
-            class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Storage code" %} *</label>
-          <input
-            type="text"
-            name="code"
-            x-model="stCode"
-            required
-            placeholder="{% trans "e.g. COLD-01, DISPLAY, RAW-MAT" %}"
-            class="w-full text-xs font-mono uppercase rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
-          />
-        </div>
-
-        <div class="space-y-2 pt-1 border-t border-[var(--border)]/40">
-          <div class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              name="can_sell"
-              x-model="stCanSell"
-              id="stCanSellCheck"
-              class="rounded text-[var(--brand-600)]"
-            />
-            <label for="stCanSellCheck" class="text-xs font-semibold text-[var(--text)] cursor-pointer">
-              {% trans "Can sell products from this storage" %}
-            </label>
-          </div>
-          <p class="text-2xs text-[var(--text-muted)] pl-6">
-            {% trans "Allows retail branches, POS checkouts, and customer invoices to draw inventory from here." %}
-          </p>
-
-          <div class="flex items-center gap-2 pt-1" x-show="stCanSell">
-            <input
-              type="checkbox"
-              name="is_default_sellable"
-              x-model="stDefault"
-              id="stDefaultCheck"
-              class="rounded text-[var(--brand-600)]"
-            />
-            <label for="stDefaultCheck" class="text-xs font-medium text-[var(--text)] cursor-pointer">
-              {% trans "Set as default sales source for this warehouse" %}
-            </label>
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-[var(--text)] mb-1">{% trans "Description / Notes" %}</label>
-          <textarea
-            name="description"
-            x-model="stDesc"
-            rows="2"
-            placeholder="{% trans "Handling procedures, temperature controls, access restrictions..." %}"
-            class="w-full text-xs rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
-          ></textarea>
-        </div>
-
-        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
-          <button
-            type="button"
-            @click="stModalOpen = false"
-            class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer"
-          >
-            {% trans "Cancel" %}
-          </button>
-          <button
-            type="submit"
-            class="wh-btn-modal bg-[var(--brand-600)] text-white hover:bg-[var(--brand-700)] cursor-pointer"
-          >
-            {% trans "Create" %}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Grant Transfer Permission Modal -->
-  <div
-    x-show="permModalOpen"
-    x-cloak
-    style="display: none;"
-    class="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-  >
-    <div
-      @click.away="permModalOpen = false"
-      class="w-full max-w-lg rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl space-y-4"
-    >
-      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
-        <h3 class="text-base font-bold text-[var(--text)]">{% trans "Grant Transfer Authorization" %}</h3>
-        <button type="button" @click="permModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)]">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
-
-      <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="grant_transfer_permission">
-
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1.5">
-            {% trans "Transfer Direction" %}
-          </label>
-          <div class="grid grid-cols-2 gap-3">
-            <label class="p-3 rounded-xl border cursor-pointer flex flex-col gap-1 transition-all"
-                   :class="permDirection === 'outbound' ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100 font-bold' : 'border-[var(--border)] bg-[var(--surface-2)] text-muted'">
-              <div class="flex items-center gap-2">
-                <input type="radio" name="direction" value="outbound" x-model="permDirection" class="text-indigo-600">
-                <span class="text-xs">{% trans "Outbound" %}</span>
-              </div>
-              <span class="text-3xs text-muted font-normal">{% trans "This warehouse dispatches to target" %}</span>
-            </label>
-            <label class="p-3 rounded-xl border cursor-pointer flex flex-col gap-1 transition-all"
-                   :class="permDirection === 'inbound' ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100 font-bold' : 'border-[var(--border)] bg-[var(--surface-2)] text-muted'">
-              <div class="flex items-center gap-2">
-                <input type="radio" name="direction" value="inbound" x-model="permDirection" class="text-indigo-600">
-                <span class="text-xs">{% trans "Inbound" %}</span>
-              </div>
-              <span class="text-3xs text-muted font-normal">{% trans "Target warehouse dispatches to here" %}</span>
-            </label>
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
-            <span x-show="permDirection === 'outbound'">{% trans "Destination Warehouse (To)" %}</span>
-            <span x-show="permDirection === 'inbound'">{% trans "Source Warehouse (From)" %}</span>
-            <span class="text-red-500">*</span>
-          </label>
-          <select name="target_warehouse_id" x-model="targetWarehouseId" required class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]">
-            {% for w in available_warehouses %}
-              <option value="{{ w.pk }}">{{ w.name }} ({{ w.code }})</option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3 pt-1">
-          <label class="flex items-center gap-2 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] cursor-pointer">
-            <input type="checkbox" name="can_dispatch" x-model="canDispatch" class="rounded text-indigo-600">
-            <span class="text-xs font-medium text-ink">{% trans "Allow Dispatch" %}</span>
-          </label>
-          <label class="flex items-center gap-2 p-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] cursor-pointer">
-            <input type="checkbox" name="can_request" x-model="canRequest" class="rounded text-indigo-600">
-            <span class="text-xs font-medium text-ink">{% trans "Allow Requests" %}</span>
-          </label>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
-            {% trans "Priority" %}
-          </label>
-          <input type="number" name="priority" x-model="permPriority" min="1" max="99" class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]">
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
-            {% trans "Notes" %}
-          </label>
-          <input type="text" name="notes" x-model="permNotes" placeholder="{% trans "Optional notes" %}" class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]">
-        </div>
-
-        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
-          <button type="button" @click="permModalOpen = false" class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer">
-            {% trans "Cancel" %}
-          </button>
-          <button type="submit" class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">
-            {% trans "Authorize" %}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Assign Operational Branch Modal -->
-  <div
-    x-show="assignOpBranchModalOpen"
-    x-cloak
-    style="display: none;"
-    class="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-  >
-    <div
-      @click.away="assignOpBranchModalOpen = false"
-      class="w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl space-y-4"
-    >
-      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
-        <h3 class="text-base font-bold text-[var(--text)]">{% trans "Assign Operational Branch (1:0..1)" %}</h3>
-        <button type="button" @click="assignOpBranchModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)]">✕</button>
-      </div>
-
-      <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="assign_operational_branch">
-
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
-            {% trans "Select Branch Outlet" %}
-          </label>
-          <select name="branch_id" class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]">
-            <option value="">{% trans "None (Detach — Autonomous Storage Hub)" %}</option>
-            {% for b in all_branches %}
-              {% if operational_branch and operational_branch.pk == b.pk %}
-                <option value="{{ b.pk }}" selected>
-                  {{ b.name }} ({{ b.code }}) — {% trans "Current operational branch" %}
-                </option>
-              {% elif b.op_warehouse and b.op_warehouse.pk != warehouse.pk %}
-                <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
-                  {{ b.name }} ({{ b.code }}) — {% trans "Operational at" %} {{ b.op_warehouse.name }}
-                </option>
-              {% elif b.pk in sync_branch_ids %}
-                <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
-                  {{ b.name }} ({{ b.code }}) — {% trans "Already synchronized with this warehouse" %}
-                </option>
-              {% elif b.pk in linked_branch_ids %}
-                <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
-                  {{ b.name }} ({{ b.code }}) — {% trans "Already linked to this warehouse" %}
-                </option>
-              {% else %}
-                <option value="{{ b.pk }}">
-                  {{ b.name }} ({{ b.code }})
-                </option>
-              {% endif %}
-            {% endfor %}
-          </select>
-          <p class="text-[11px] text-[var(--text-muted)] mt-1.5">
-            {% trans "Assigns this branch as the single operational entity. The branch's sales, POS, and purchasing will permanently synchronize directly to this warehouse. Selecting None leaves the warehouse autonomous." %}
-          </p>
-        </div>
-
-        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
-          <button type="button" @click="assignOpBranchModalOpen = false" class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer">
-            {% trans "Cancel" %}
-          </button>
-          <button type="submit" class="wh-btn-modal bg-cyan-600 text-white hover:bg-cyan-700 cursor-pointer">
-            {% if operational_branch %}{% trans "Save" %}{% else %}{% trans "Assign" %}{% endif %}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  {% if not warehouse.is_primary %}
-    <!-- Add Synchronized Branch Modal -->
-    <div
-      x-show="addSyncBranchModalOpen"
+      x-show="locModalOpen"
       x-cloak
-      style="display: none;"
-      class="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+      style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+      class="fixed inset-0 flex items-center justify-center p-4 backdrop-blur-xs"
     >
       <div
-        @click.away="addSyncBranchModalOpen = false"
-        class="w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl space-y-4"
+        @click.away="locModalOpen = false"
+        :class="isLocEdit ? 'max-w-xl' : 'max-w-md'"
+        class="wh-vibrant-card wh-tint-slate w-full rounded-2xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
       >
-        <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
-          <h3 class="text-base font-bold text-[var(--text)]">{% trans "Add Synchronized Outlet" %}</h3>
-          <button type="button" @click="addSyncBranchModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)]">✕</button>
+        <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+          <h3 class="text-base font-bold text-ink">
+            <span x-text="isLocEdit ? locEditTitle : '{% trans "Add Storage Bin or Zone" %}'"></span>
+          </h3>
+          <div
+            role="button"
+            tabindex="0"
+            @click="locModalOpen = false"
+            @keydown.enter.prevent="locModalOpen = false"
+            aria-label="{% trans 'Close' %}"
+            class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </div>
+        </div>
+
+        <form method="post" action="{% url 'warehouses:location_list' %}" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="return_url" value="storage" />
+          <input type="hidden" name="warehouse_id" value="{{ warehouse.pk }}" />
+          <input type="hidden" name="location_type" :value="locType" />
+          <input type="hidden" name="parent_id" :value="locParentId" />
+          <input type="hidden" name="custom_storage_type_id" :value="locCustomStorageTypeId" />
+          <input type="hidden" name="is_stock_holding" :value="locStockHolding ? 'on' : ''" />
+          <input type="hidden" name="is_active" :value="locIsActive ? 'on' : ''" />
+          <template x-if="isLocEdit">
+            <input type="hidden" name="action" value="update" />
+          </template>
+          <template x-if="isLocEdit">
+            <input type="hidden" name="location_id" :value="locId" />
+          </template>
+
+          <div :class="isLocEdit ? 'grid grid-cols-1 sm:grid-cols-2 gap-3.5' : 'space-y-4'">
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">
+                <span x-text="isLocEdit ? '{% trans "Name" %}' : '{% trans "Bin or location name" %}'"></span>
+                <span class="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                name="name"
+                x-model="locName"
+                required
+                placeholder="{% trans "e.g. Zone A, Aisle 2, Bin 10" %}"
+                style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Location code" %}</label>
+              <input
+                type="text"
+                name="code"
+                x-model="locCode"
+                placeholder="{% trans "e.g. B-01" %}"
+                style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+                class="w-full text-xs font-mono uppercase rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div x-show="isLocEdit" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Warehouse" %}</label>
+              <input
+                type="text"
+                value="{{ warehouse.name }}{% if warehouse.code %} ({{ warehouse.code }}){% endif %}"
+                disabled
+                readonly
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text-muted)] opacity-75 cursor-not-allowed"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Storage type" %}</label>
+              <select
+                name="storage_type"
+                x-model="locStorageType"
+                class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)]"
+              >
+                <option value="sellable">{% trans "Sellable" %}</option>
+                <option value="internal_use">{% trans "Not sellable" %}</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Physical address" %}</label>
+            <textarea
+              name="address"
+              x-model="locAddress"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Notes" %}</label>
+            <textarea
+              name="notes"
+              x-model="locNotes"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div x-show="isLocEdit" class="pt-3 border-t border-[var(--border)]/50">
+            <div
+              role="switch"
+              tabindex="0"
+              :aria-checked="locIsActive"
+              @click="locIsActive = !locIsActive"
+              @keydown.space.prevent="locIsActive = !locIsActive"
+              @keydown.enter.prevent="locIsActive = !locIsActive"
+              class="flex items-start justify-between gap-3 cursor-pointer select-none"
+            >
+              <div class="space-y-0.5">
+                <span
+                  class="block text-xs font-semibold"
+                  :class="locIsActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--text-muted)]'"
+                  x-text="locIsActive ? '{% trans "Active" %}' : '{% trans "Inactive" %}'"
+                ></span>
+                <span
+                  class="block text-[11px] leading-relaxed text-muted"
+                  x-text="locIsActive ? '{% trans "Usable for stock, transfers, and sales." %}' : '{% trans "Hidden from lists and blocked from new stock moves." %}'"
+                ></span>
+              </div>
+              <span
+                class="relative shrink-0 mt-0.5 rounded-full transition-colors duration-200"
+                :style="locIsActive ? 'position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 9999px; background-color: #10b981; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);' : 'position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 9999px; background-color: rgba(148, 163, 184, 0.45); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);'"
+              >
+                <span
+                  class="transition-all duration-200"
+                  :style="locIsActive ? 'position: absolute; display: block; width: 18px; height: 18px; top: 3px; inset-inline-start: 23px; border-radius: 9999px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.14);' : 'position: absolute; display: block; width: 18px; height: 18px; top: 3px; inset-inline-start: 3px; border-radius: 9999px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.14);'"
+                ></span>
+              </span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button
+              type="button"
+              @click="locModalOpen = false"
+              class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer"
+            >
+              {% trans "Cancel" %}
+            </button>
+            <button
+              type="submit"
+              class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              <span x-text="isLocEdit ? '{% trans "Save" %}' : '{% trans "Add" %}'"></span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </template>
+  <!-- Add Storage Type Modal -->
+  <template x-teleport="body">
+    <div
+      x-show="stModalOpen"
+      x-cloak
+      style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+      class="fixed inset-0 flex items-center justify-center p-4 backdrop-blur-xs"
+    >
+      <div
+        @click.away="stModalOpen = false"
+        class="wh-vibrant-card wh-tint-slate w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5"
+      >
+        <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+          <h3 class="text-base font-bold text-ink">{% trans "Create Warehouse Storage Type" %}</h3>
+          <div
+            role="button"
+            tabindex="0"
+            @click="stModalOpen = false"
+            @keydown.enter.prevent="stModalOpen = false"
+            aria-label="{% trans 'Close' %}"
+            class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </div>
         </div>
 
         <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
           {% csrf_token %}
-          <input type="hidden" name="action" value="add_synchronized_branch">
+          <input type="hidden" name="action" value="create_storage_type" />
 
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
-              {% trans "Select Outlet to Synchronize" %} <span class="text-red-500">*</span>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Storage name" %} <span class="text-rose-500">*</span></label>
+            <input
+              type="text"
+              name="name"
+              x-model="stName"
+              required
+              placeholder="{% trans "e.g. Cold Room, Front Display, Raw Materials" %}"
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Storage code" %} <span class="text-rose-500">*</span></label>
+            <input
+              type="text"
+              name="code"
+              x-model="stCode"
+              required
+              placeholder="{% trans "E.G. COLD-01, DISPLAY, RAW-MAT" %}"
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+              class="w-full text-xs font-mono uppercase rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            />
+          </div>
+
+          <div class="space-y-3.5 pt-3 border-t border-[var(--border)]/50">
+            <input type="hidden" name="can_sell" :value="stCanSell ? 'on' : ''" />
+            <input type="hidden" name="is_default_sellable" :value="(stCanSell && stDefault) ? 'on' : ''" />
+
+            <div
+              role="switch"
+              tabindex="0"
+              :aria-checked="stCanSell"
+              @click="stCanSell = !stCanSell; if (!stCanSell) stDefault = false;"
+              @keydown.space.prevent="stCanSell = !stCanSell; if (!stCanSell) stDefault = false;"
+              @keydown.enter.prevent="stCanSell = !stCanSell; if (!stCanSell) stDefault = false;"
+              class="flex items-start justify-between gap-3 cursor-pointer select-none"
+            >
+              <div class="space-y-0.5">
+                <span class="block text-xs font-semibold text-ink">{% trans "Can sell products from this storage" %}</span>
+                <span class="block text-[11px] leading-relaxed text-muted">
+                  {% trans "Allows retail branches, POS checkouts, and customer invoices to draw inventory from here." %}
+                </span>
+              </div>
+              <span
+                class="relative shrink-0 mt-0.5 rounded-full transition-colors duration-200"
+                :style="stCanSell ? 'position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 9999px; background-color: #4f46e5; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);' : 'position: relative; display: inline-block; width: 44px; height: 24px; border-radius: 9999px; background-color: rgba(148, 163, 184, 0.45); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.22);'"
+              >
+                <span
+                  class="transition-all duration-200"
+                  :style="stCanSell ? 'position: absolute; display: block; width: 18px; height: 18px; top: 3px; inset-inline-start: 23px; border-radius: 9999px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.14);' : 'position: absolute; display: block; width: 18px; height: 18px; top: 3px; inset-inline-start: 3px; border-radius: 9999px; background-color: #ffffff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 1px 1px rgba(0, 0, 0, 0.14);'"
+                ></span>
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Physical address" %}</label>
+            <textarea
+              name="address"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">{% trans "Notes" %}</label>
+            <textarea
+              name="notes"
+              rows="2"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2 text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button
+              type="button"
+              @click="stModalOpen = false"
+              class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer"
+            >
+              {% trans "Cancel" %}
+            </button>
+            <button
+              type="submit"
+              class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              {% trans "Create" %}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </template>
+
+  <!-- Delete Storage / Move Stock Modal -->
+  <template x-teleport="body">
+    <div
+      x-show="deleteModalOpen"
+      x-cloak
+      style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+      class="fixed inset-0 flex items-center justify-center p-4 backdrop-blur-xs"
+    >
+      <div
+        @click.away="deleteModalOpen = false"
+        class="wh-vibrant-card wh-tint-slate w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5"
+      >
+        <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+          <h3 class="text-base font-bold text-ink">{% trans "Delete Storage" %}</h3>
+          <div
+            role="button"
+            tabindex="0"
+            @click="deleteModalOpen = false"
+            @keydown.enter.prevent="deleteModalOpen = false"
+            aria-label="{% trans 'Close' %}"
+            class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </div>
+        </div>
+
+        <form method="post" :action="deletePostUrl" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" :value="deleteAction" />
+          <input type="hidden" name="return_url" value="storage" />
+          <input type="hidden" name="warehouse_id" value="{{ warehouse.pk }}" />
+          <input type="hidden" name="location_id" :value="deleteLocId" />
+          <input type="hidden" name="storage_type_id" :value="deleteStId" />
+
+          <p class="text-xs text-ink">
+            {% trans "Delete" %} <span class="font-bold" x-text="deleteName"></span>?
+            <span
+              class="block text-muted mt-1"
+              x-text="deleteHasStock ? '{% trans "All stock in this storage must be moved to another storage first." %}' : '{% trans "Any stock found will be moved to the selected storage before deleting." %}'"
+            ></span>
+          </p>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              {% trans "Move stock to" %}
+              <span x-show="deleteHasStock" class="text-rose-500">*</span>
             </label>
-            <select name="branch_id" required class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]">
+            <select
+              name="target_location_id"
+              x-model="deleteTargetId"
+              :required="deleteHasStock"
+              class="w-full text-xs rounded-xl border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-[var(--text)]"
+            >
+              <option value="">{% trans "Select destination storage..." %}</option>
+              {% for opt in storage_hierarchy %}
+                <option
+                  value="{{ opt.root.pk }}"
+                  x-show="String({{ opt.root.pk }}) !== String(deleteLocId)"
+                  :disabled="String({{ opt.root.pk }}) === String(deleteLocId)"
+                >
+                  {{ opt.title|default:opt.root.name }}{% if opt.root.code %} ({{ opt.root.code }}){% endif %}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button
+              type="button"
+              @click="deleteModalOpen = false"
+              class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer"
+            >
+              {% trans "Cancel" %}
+            </button>
+            <button
+              type="submit"
+              class="wh-btn-modal bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+            >
+              {% trans "Delete" %}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </template>
+
+  <!-- Grant Transfer Permission Modal -->
+  <template x-teleport="body">
+    <div
+      x-show="permModalOpen"
+      x-cloak
+      style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+      class="fixed inset-0 overflow-y-auto flex items-center justify-center p-4 backdrop-blur-xs"
+    >
+      <div
+        @click.away="permModalOpen = false"
+        class="wh-vibrant-card wh-tint-slate w-full max-w-lg rounded-2xl p-6 shadow-2xl space-y-5"
+      >
+        <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+          <h3 class="text-base font-bold text-ink">{% trans "Grant Transfer Authorization" %}</h3>
+          <div
+            role="button"
+            tabindex="0"
+            @click="permModalOpen = false"
+            @keydown.enter.prevent="permModalOpen = false"
+            aria-label="{% trans 'Close' %}"
+            class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </div>
+        </div>
+
+        <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="grant_transfer_permission">
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              {% trans "Transfer Direction" %}
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="p-3 rounded-xl border cursor-pointer flex flex-col gap-1 transition-all"
+                     :class="permDirection === 'outbound' ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100 font-bold' : 'border-[var(--border)] bg-[var(--surface-2)] text-muted'">
+                <div class="flex items-center gap-2">
+                  <input type="radio" name="direction" value="outbound" x-model="permDirection" class="text-indigo-600">
+                  <span class="text-xs">{% trans "Outbound" %}</span>
+                </div>
+                <span class="text-3xs text-muted font-normal">{% trans "This warehouse dispatches to target" %}</span>
+              </label>
+              <label class="p-3 rounded-xl border cursor-pointer flex flex-col gap-1 transition-all"
+                     :class="permDirection === 'inbound' ? 'border-indigo-500 bg-indigo-50 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100 font-bold' : 'border-[var(--border)] bg-[var(--surface-2)] text-muted'">
+                <div class="flex items-center gap-2">
+                  <input type="radio" name="direction" value="inbound" x-model="permDirection" class="text-indigo-600">
+                  <span class="text-xs">{% trans "Inbound" %}</span>
+                </div>
+                <span class="text-3xs text-muted font-normal">{% trans "Target warehouse dispatches to here" %}</span>
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              <span x-show="permDirection === 'outbound'">{% trans "Destination Warehouse (To)" %}</span>
+              <span x-show="permDirection === 'inbound'">{% trans "Source Warehouse (From)" %}</span>
+              <span class="text-rose-500">*</span>
+            </label>
+            <select name="target_warehouse_id" x-model="targetWarehouseId" required style="padding-inline-start: 0.875rem !important; padding-inline-end: 2rem !important;" class="w-full py-2.5 text-xs bg-[var(--surface-2)] border border-[var(--border)] rounded-xl text-[var(--text)]">
+              {% for w in available_warehouses %}
+                <option value="{{ w.pk }}">{{ w.name }} ({{ w.code }})</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] cursor-pointer">
+              <input type="checkbox" name="can_dispatch" x-model="canDispatch" class="rounded text-indigo-600">
+              <span class="text-xs font-medium text-ink">{% trans "Allow Dispatch" %}</span>
+            </label>
+            <label class="flex items-center gap-2 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] cursor-pointer">
+              <input type="checkbox" name="can_request" x-model="canRequest" class="rounded text-indigo-600">
+              <span class="text-xs font-medium text-ink">{% trans "Allow Requests" %}</span>
+            </label>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              {% trans "Priority" %}
+            </label>
+            <input type="number" name="priority" x-model="permPriority" min="1" max="99" style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;" class="w-full py-2.5 text-xs bg-[var(--surface-2)] border border-[var(--border)] rounded-xl text-[var(--text)]">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              {% trans "Notes" %}
+            </label>
+            <input type="text" name="notes" x-model="permNotes" placeholder="{% trans "Optional notes" %}" style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;" class="w-full py-2.5 text-xs bg-[var(--surface-2)] border border-[var(--border)] rounded-xl text-[var(--text)]">
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button type="button" @click="permModalOpen = false" class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer">
+              {% trans "Cancel" %}
+            </button>
+            <button type="submit" class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">
+              {% trans "Authorize" %}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </template>
+
+  <!-- Assign Operational Branch Modal -->
+  <template x-teleport="body">
+    <div
+      x-show="assignOpBranchModalOpen"
+      x-cloak
+      style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+      class="fixed inset-0 overflow-y-auto flex items-center justify-center p-4 backdrop-blur-xs"
+    >
+      <div
+        @click.away="assignOpBranchModalOpen = false"
+        class="wh-vibrant-card wh-tint-slate w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5"
+      >
+        <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+          <h3 class="text-base font-bold text-ink">{% trans "Assign Operational Branch (1:0..1)" %}</h3>
+          <div
+            role="button"
+            tabindex="0"
+            @click="assignOpBranchModalOpen = false"
+            @keydown.enter.prevent="assignOpBranchModalOpen = false"
+            aria-label="{% trans 'Close' %}"
+            class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </div>
+        </div>
+
+        <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="assign_operational_branch">
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              {% trans "Select Branch Outlet" %}
+            </label>
+            <select name="branch_id" style="padding-inline-start: 0.875rem !important; padding-inline-end: 2rem !important;" class="w-full py-2.5 text-xs bg-[var(--surface-2)] border border-[var(--border)] rounded-xl text-[var(--text)]">
+              <option value="">{% trans "None (Detach — Autonomous Storage Hub)" %}</option>
+              {% for b in all_branches %}
+                {% if operational_branch and operational_branch.pk == b.pk %}
+                  <option value="{{ b.pk }}" selected>
+                    {{ b.name }} ({{ b.code }}) — {% trans "Current operational branch" %}
+                  </option>
+                {% elif b.op_warehouse and b.op_warehouse.pk != warehouse.pk %}
+                  <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
+                    {{ b.name }} ({{ b.code }}) — {% trans "Operational at" %} {{ b.op_warehouse.name }}
+                  </option>
+                {% elif b.pk in sync_branch_ids %}
+                  <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
+                    {{ b.name }} ({{ b.code }}) — {% trans "Already synchronized with this warehouse" %}
+                  </option>
+                {% elif b.pk in linked_branch_ids %}
+                  <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
+                    {{ b.name }} ({{ b.code }}) — {% trans "Already linked to this warehouse" %}
+                  </option>
+                {% else %}
+                  <option value="{{ b.pk }}">
+                    {{ b.name }} ({{ b.code }})
+                  </option>
+                {% endif %}
+              {% endfor %}
+            </select>
+            <p class="text-[11px] leading-relaxed text-muted mt-1.5">
+              {% trans "Assigns this branch as the single operational entity. The branch's sales, POS, and purchasing will permanently synchronize directly to this warehouse. Selecting None leaves the warehouse autonomous." %}
+            </p>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button type="button" @click="assignOpBranchModalOpen = false" class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer">
+              {% trans "Cancel" %}
+            </button>
+            <button type="submit" class="wh-btn-modal bg-cyan-600 text-white hover:bg-cyan-700 cursor-pointer">
+              {% if operational_branch %}{% trans "Save" %}{% else %}{% trans "Assign" %}{% endif %}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </template>
+
+  {% if not warehouse.is_primary %}
+    <!-- Add Synchronized Branch Modal -->
+    <template x-teleport="body">
+      <div
+        x-show="addSyncBranchModalOpen"
+        x-cloak
+        style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+        class="fixed inset-0 overflow-y-auto flex items-center justify-center p-4 backdrop-blur-xs"
+      >
+        <div
+          @click.away="addSyncBranchModalOpen = false"
+          class="wh-vibrant-card wh-tint-slate w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5"
+        >
+          <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+            <h3 class="text-base font-bold text-ink">{% trans "Add Synchronized Outlet" %}</h3>
+            <div
+              role="button"
+              tabindex="0"
+              @click="addSyncBranchModalOpen = false"
+              @keydown.enter.prevent="addSyncBranchModalOpen = false"
+              aria-label="{% trans 'Close' %}"
+              class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </div>
+          </div>
+
+          <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_synchronized_branch">
+
+            <div>
+              <label class="block text-xs font-semibold text-ink mb-1.5">
+                {% trans "Select Outlet to Synchronize" %} <span class="text-rose-500">*</span>
+              </label>
+              <select name="branch_id" required style="padding-inline-start: 0.875rem !important; padding-inline-end: 2rem !important;" class="w-full py-2.5 text-xs bg-[var(--surface-2)] border border-[var(--border)] rounded-xl text-[var(--text)]">
+                <option value="">{% trans "Select outlet..." %}</option>
+                {% for b in all_branches %}
+                  {% if operational_branch and operational_branch.pk == b.pk %}
+                    <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
+                      {{ b.name }} ({{ b.code }}) — {% trans "Operational branch of this warehouse" %}
+                    </option>
+                  {% elif b.pk in sync_branch_ids %}
+                    <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
+                      {{ b.name }} ({{ b.code }}) — {% trans "Already synchronized" %}
+                    </option>
+                  {% elif b.pk in linked_branch_ids %}
+                    <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
+                      {{ b.name }} ({{ b.code }}) — {% trans "Already linked for replenishment" %}
+                    </option>
+                  {% else %}
+                    <option value="{{ b.pk }}">
+                      {{ b.name }} ({{ b.code }})
+                    </option>
+                  {% endif %}
+                {% endfor %}
+              </select>
+              <p class="text-[11px] leading-relaxed text-muted mt-1.5">
+                {% trans "The selected outlet will share this warehouse's live stock pool directly." %}
+              </p>
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+              <button type="button" @click="addSyncBranchModalOpen = false" class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer">
+                {% trans "Cancel" %}
+              </button>
+              <button type="submit" class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">
+                {% trans "Sync" %}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </template>
+  {% endif %}
+
+  <!-- Add Linked Branch Modal -->
+  <template x-teleport="body">
+    <div
+      x-show="addLinkedBranchModalOpen"
+      x-cloak
+      style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+      class="fixed inset-0 overflow-y-auto flex items-center justify-center p-4 backdrop-blur-xs"
+    >
+      <div
+        @click.away="addLinkedBranchModalOpen = false"
+        class="wh-vibrant-card wh-tint-slate w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5"
+      >
+        <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+          <h3 class="text-base font-bold text-ink">{% trans "Link Branch for Replenishment Supply" %}</h3>
+          <div
+            role="button"
+            tabindex="0"
+            @click="addLinkedBranchModalOpen = false"
+            @keydown.enter.prevent="addLinkedBranchModalOpen = false"
+            aria-label="{% trans 'Close' %}"
+            class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </div>
+        </div>
+
+        <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_linked_branch">
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              {% trans "Select Outlet to Link" %} <span class="text-rose-500">*</span>
+            </label>
+            <select name="branch_id" required style="padding-inline-start: 0.875rem !important; padding-inline-end: 2rem !important;" class="w-full py-2.5 text-xs bg-[var(--surface-2)] border border-[var(--border)] rounded-xl text-[var(--text)]">
               <option value="">{% trans "Select outlet..." %}</option>
               {% for b in all_branches %}
                 {% if operational_branch and operational_branch.pk == b.pk %}
@@ -2575,7 +2871,7 @@
                   </option>
                 {% elif b.pk in sync_branch_ids %}
                   <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
-                    {{ b.name }} ({{ b.code }}) — {% trans "Already synchronized" %}
+                    {{ b.name }} ({{ b.code }}) — {% trans "Already synchronized with this warehouse" %}
                   </option>
                 {% elif b.pk in linked_branch_ids %}
                   <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
@@ -2588,204 +2884,155 @@
                 {% endif %}
               {% endfor %}
             </select>
-            <p class="text-[11px] text-[var(--text-muted)] mt-1.5">
-              {% trans "The selected outlet will share this warehouse's live stock pool directly." %}
+            <p class="text-[11px] leading-relaxed text-muted mt-1.5">
+              {% trans "Enables formal replenishment stock transfers from this warehouse to the branch's dedicated secondary warehouse." %}
             </p>
           </div>
 
-          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
-            <button type="button" @click="addSyncBranchModalOpen = false" class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer">
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button type="button" @click="addLinkedBranchModalOpen = false" class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer">
               {% trans "Cancel" %}
             </button>
-            <button type="submit" class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">
-              {% trans "Sync" %}
+            <button type="submit" class="wh-btn-modal bg-cyan-600 text-white hover:bg-cyan-700 cursor-pointer">
+              {% trans "Link" %}
             </button>
           </div>
         </form>
       </div>
     </div>
-  {% endif %}
-
-  <!-- Add Linked Branch Modal -->
-  <div
-    x-show="addLinkedBranchModalOpen"
-    x-cloak
-    style="display: none;"
-    class="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-  >
-    <div
-      @click.away="addLinkedBranchModalOpen = false"
-      class="w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl space-y-4"
-    >
-      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
-        <h3 class="text-base font-bold text-[var(--text)]">{% trans "Link Branch for Replenishment Supply" %}</h3>
-        <button type="button" @click="addLinkedBranchModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)]">✕</button>
-      </div>
-
-      <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="add_linked_branch">
-
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
-            {% trans "Select Outlet to Link" %} <span class="text-red-500">*</span>
-          </label>
-          <select name="branch_id" required class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]">
-            <option value="">{% trans "Select outlet..." %}</option>
-            {% for b in all_branches %}
-              {% if operational_branch and operational_branch.pk == b.pk %}
-                <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
-                  {{ b.name }} ({{ b.code }}) — {% trans "Operational branch of this warehouse" %}
-                </option>
-              {% elif b.pk in sync_branch_ids %}
-                <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
-                  {{ b.name }} ({{ b.code }}) — {% trans "Already synchronized with this warehouse" %}
-                </option>
-              {% elif b.pk in linked_branch_ids %}
-                <option value="{{ b.pk }}" disabled class="text-[var(--text-muted)] bg-[var(--surface-3)]">
-                  {{ b.name }} ({{ b.code }}) — {% trans "Already linked for replenishment" %}
-                </option>
-              {% else %}
-                <option value="{{ b.pk }}">
-                  {{ b.name }} ({{ b.code }})
-                </option>
-              {% endif %}
-            {% endfor %}
-          </select>
-          <p class="text-[11px] text-[var(--text-muted)] mt-1.5">
-            {% trans "Enables formal replenishment stock transfers from this warehouse to the branch's dedicated secondary warehouse." %}
-          </p>
-        </div>
-
-        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
-          <button type="button" @click="addLinkedBranchModalOpen = false" class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer">
-            {% trans "Cancel" %}
-          </button>
-          <button type="submit" class="wh-btn-modal bg-cyan-600 text-white hover:bg-cyan-700 cursor-pointer">
-            {% trans "Link" %}
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
+  </template>
 
   <!-- Edit Warehouse Configurations Modal -->
-  <div
-    x-show="whEditModalOpen"
-    x-cloak
-    style="display: none;"
-    class="fixed inset-0 z-50 overflow-y-auto bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-  >
+  <template x-teleport="body">
     <div
-      @click.away="whEditModalOpen = false"
-      class="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl space-y-4"
+      x-show="whEditModalOpen"
+      x-cloak
+      style="display: none; z-index: 9999; background-color: rgba(15, 23, 42, 0.55);"
+      class="fixed inset-0 overflow-y-auto flex items-center justify-center p-4 backdrop-blur-xs"
     >
-      <div class="flex items-center justify-between border-b border-[var(--border)] pb-3">
-        <h3 class="text-base font-bold text-[var(--text)]">{% trans "Edit Facility Configurations" %}</h3>
-        <button type="button" @click="whEditModalOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer">✕</button>
-      </div>
-
-      <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="update_warehouse">
-        <input type="hidden" name="next_tab" value="configs">
-
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
-            {% trans "Warehouse name" %} <span class="text-red-500">*</span>
-          </label>
-          <input
-            type="text"
-            name="name"
-            x-model="whEditName"
-            required
-            class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
-            {% trans "Warehouse code" %}
-          </label>
-          <input
-            type="text"
-            name="code"
-            x-model="whEditCode"
-            class="w-full px-3 py-2 text-sm font-mono uppercase bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-subtle)] mb-1">
-            {% trans "Facility hierarchy classification" %}
-          </label>
-          <select
-            name="warehouse_type"
-            x-model="whEditType"
-            class="w-full px-3 py-2 text-sm bg-[var(--surface-2)] border border-[var(--border)] rounded-lg text-[var(--text)]"
-          >
-            <option value="primary">{% trans "Primary Distribution Hub" %}</option>
-            <option value="secondary">{% trans "Secondary Depot" %}</option>
-          </select>
-          <p class="text-2xs text-[var(--text-muted)] mt-1">
-            {% trans "Primary hubs serve as regional distribution centers; secondary depots can share synchronized inventory pools with retail outlets." %}
-          </p>
-        </div>
-
-        <div class="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-2.5">
-          <div class="flex items-center justify-between pb-1.5 border-b border-slate-200/80 dark:border-slate-700/60">
-            <span class="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-              {% trans "Capabilities" %}
-            </span>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-              <input type="checkbox" x-model="whEditAllCapabilities" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-0">
-              <span>{% trans "All" %}</span>
-            </label>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-            <label class="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-slate-700/40">
-              <input type="checkbox" name="can_be_synced" x-model="whEditCanSync" class="rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-0">
-              <span class="text-slate-700 dark:text-slate-300 font-medium">{% trans "Can sync" %}</span>
-            </label>
-            <label class="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-slate-700/40">
-              <input type="checkbox" name="can_be_linked" x-model="whEditCanLink" class="rounded border-slate-300 dark:border-slate-600 text-cyan-600 focus:ring-0">
-              <span class="text-slate-700 dark:text-slate-300 font-medium">{% trans "Can link" %}</span>
-            </label>
-            <label class="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-white/60 dark:hover:bg-slate-700/40">
-              <input type="checkbox" name="can_have_dedicated_branch" x-model="whEditCanDedicate" class="rounded border-slate-300 dark:border-slate-600 text-emerald-600 focus:ring-0">
-              <span class="text-slate-700 dark:text-slate-300 font-medium">{% trans "Can dedicate" %}</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="space-y-2 pt-2 border-t border-[var(--border)]/50">
-          <label class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" name="is_default" x-model="whEditIsDefault" class="rounded text-[var(--brand-600)]" />
-            <span class="text-xs font-medium text-[var(--text)]">{% trans "Default facility for organization" %}</span>
-          </label>
-          <label class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" name="is_active" x-model="whEditIsActive" class="rounded text-[var(--brand-600)]" />
-            <span class="text-xs font-medium text-[var(--text)]">{% trans "Facility is active" %}</span>
-          </label>
-        </div>
-
-        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]">
-          <button
-            type="button"
+      <div
+        @click.away="whEditModalOpen = false"
+        class="wh-vibrant-card wh-tint-slate w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-5"
+      >
+        <div class="flex items-center justify-between border-b border-[var(--border)]/50 pb-3.5">
+          <h3 class="text-base font-bold text-ink">{% trans "Edit Facility Configurations" %}</h3>
+          <div
+            role="button"
+            tabindex="0"
             @click="whEditModalOpen = false"
-            class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] cursor-pointer"
+            @keydown.enter.prevent="whEditModalOpen = false"
+            aria-label="{% trans 'Close' %}"
+            class="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-ink hover:bg-[var(--surface-2)] transition cursor-pointer"
           >
-            {% trans "Cancel" %}
-          </button>
-          <button
-            type="submit"
-            class="wh-btn-modal bg-[var(--brand-600)] text-white hover:bg-[var(--brand-700)] cursor-pointer"
-          >
-            {% trans "Save" %}
-          </button>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </div>
         </div>
-      </form>
+
+        <form method="post" action="{% url 'warehouses:detail' warehouse_id=warehouse.pk %}" class="space-y-4">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="update_warehouse">
+          <input type="hidden" name="next_tab" value="configs">
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              {% trans "Warehouse name" %} <span class="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              name="name"
+              x-model="whEditName"
+              required
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+              class="w-full py-2.5 text-xs bg-[var(--surface-2)] border border-[var(--border)] rounded-xl text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              {% trans "Warehouse code" %}
+            </label>
+            <input
+              type="text"
+              name="code"
+              x-model="whEditCode"
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 0.875rem !important;"
+              class="w-full py-2.5 text-xs font-mono uppercase bg-[var(--surface-2)] border border-[var(--border)] rounded-xl text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-ink mb-1.5">
+              {% trans "Facility hierarchy classification" %}
+            </label>
+            <select
+              name="warehouse_type"
+              x-model="whEditType"
+              style="padding-inline-start: 0.875rem !important; padding-inline-end: 2rem !important;"
+              class="w-full py-2.5 text-xs bg-[var(--surface-2)] border border-[var(--border)] rounded-xl text-[var(--text)]"
+            >
+              <option value="primary">{% trans "Primary Distribution Hub" %}</option>
+              <option value="secondary">{% trans "Secondary Depot" %}</option>
+            </select>
+            <p class="text-[11px] leading-relaxed text-muted mt-1.5">
+              {% trans "Primary hubs serve as regional distribution centers; secondary depots can share synchronized inventory pools with retail outlets." %}
+            </p>
+          </div>
+
+          <div class="p-3 rounded-xl bg-[var(--surface-2)]/60 border border-[var(--border)]/60 space-y-2.5">
+            <div class="flex items-center justify-between pb-1.5 border-b border-[var(--border)]/50">
+              <span class="text-xs font-bold text-ink uppercase tracking-wider">
+                {% trans "Capabilities" %}
+              </span>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                <input type="checkbox" x-model="whEditAllCapabilities" class="rounded border-[var(--border)] text-indigo-600 focus:ring-0">
+                <span>{% trans "All" %}</span>
+              </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <label class="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-[var(--surface)]/60">
+                <input type="checkbox" name="can_be_synced" x-model="whEditCanSync" class="rounded border-[var(--border)] text-indigo-600 focus:ring-0">
+                <span class="text-ink font-medium">{% trans "Can sync" %}</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-[var(--surface)]/60">
+                <input type="checkbox" name="can_be_linked" x-model="whEditCanLink" class="rounded border-[var(--border)] text-cyan-600 focus:ring-0">
+                <span class="text-ink font-medium">{% trans "Can link" %}</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer p-1.5 rounded-lg hover:bg-[var(--surface)]/60">
+                <input type="checkbox" name="can_have_dedicated_branch" x-model="whEditCanDedicate" class="rounded border-[var(--border)] text-emerald-600 focus:ring-0">
+                <span class="text-ink font-medium">{% trans "Can dedicate" %}</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="space-y-2.5 pt-2 border-t border-[var(--border)]/50">
+            <label class="flex items-center gap-2.5 cursor-pointer">
+              <input type="checkbox" name="is_default" x-model="whEditIsDefault" class="rounded text-[var(--brand-600)] shrink-0" />
+              <span class="text-xs font-medium text-ink">{% trans "Default facility for organization" %}</span>
+            </label>
+            <label class="flex items-center gap-2.5 cursor-pointer">
+              <input type="checkbox" name="is_active" x-model="whEditIsActive" class="rounded text-[var(--brand-600)] shrink-0" />
+              <span class="text-xs font-medium text-ink">{% trans "Facility is active" %}</span>
+            </label>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[var(--border)]/50">
+            <button
+              type="button"
+              @click="whEditModalOpen = false"
+              class="wh-btn-modal bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--border)] cursor-pointer"
+            >
+              {% trans "Cancel" %}
+            </button>
+            <button
+              type="submit"
+              class="wh-btn-modal bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              {% trans "Save" %}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
-  </div>
+  </template>
 </div>
 {% endblock %}

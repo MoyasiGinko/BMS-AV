@@ -17,7 +17,7 @@ from django.views.decorators.http import require_http_methods
 from apps.core.money import format_money
 
 from apps.inventory import selectors as inventory_selectors
-from apps.inventory.models import StockLevel, StockTransfer, TransferStatus
+from apps.inventory.models import LocationType, StockLevel, StockTransfer, TransferStatus
 from apps.tenancy import selectors as tenancy_selectors
 from apps.tenancy.models import Branch, Organization
 from apps.warehouses import selectors, services
@@ -346,6 +346,8 @@ def _handle_storage_type_post(request: HttpRequest, org: Organization, warehouse
         can_sell = request.POST.get("can_sell") in ("on", "true", "1")
         is_default = request.POST.get("is_default_sellable") in ("on", "true", "1")
         desc = request.POST.get("description", "").strip()
+        address = request.POST.get("address", "").strip()
+        notes = request.POST.get("notes", "").strip()
         try:
             st, _loc = services.create_warehouse_storage_type(
                 organization=org,
@@ -355,6 +357,8 @@ def _handle_storage_type_post(request: HttpRequest, org: Organization, warehouse
                 can_sell=can_sell,
                 is_default_sellable=is_default,
                 description=desc,
+                address=address,
+                notes=notes,
                 actor=request.user,
             )
             messages.success(request, _("Storage '%(name)s' created.") % {"name": st.name})
@@ -388,10 +392,23 @@ def _handle_storage_type_post(request: HttpRequest, org: Organization, warehouse
 
     if action == "delete_storage_type":
         st_id = request.POST.get("storage_type_id")
+        target_loc_id = request.POST.get("target_location_id")
         st = selectors.get_warehouse_storage_type(organization=org, storage_type_id=st_id)
+        target_loc = (
+            selectors.get_inventory_location(organization=org, location_id=target_loc_id)
+            if target_loc_id
+            else None
+        )
         if st and st.warehouse_id == warehouse.pk:
-            services.delete_warehouse_storage_type(storage_type=st, actor=request.user)
-            messages.success(request, _("Storage '%(name)s' removed.") % {"name": st.name})
+            try:
+                services.delete_warehouse_storage_type(
+                    storage_type=st,
+                    target_location=target_loc,
+                    actor=request.user,
+                )
+                messages.success(request, _("Storage '%(name)s' removed.") % {"name": st.name})
+            except ValidationError as exc:
+                messages.error(request, str(exc.message if hasattr(exc, "message") else exc))
         return redirect(f"/warehouses/{warehouse.pk}/#storage")
 
     return None
@@ -647,7 +664,13 @@ def _build_storage_hierarchy(
         loc for loc in loc_list
         if loc.parent_id is None or loc.parent_id not in loc_ids
     ]
-    if warehouse_loc and warehouse_loc in root_locations and children_map.get(warehouse_loc.pk):
+    if (
+        warehouse_loc
+        and warehouse_loc in root_locations
+        and warehouse_loc.custom_storage_type_id is None
+        and warehouse_loc.location_type not in (LocationType.SELLABLE_STORAGE, LocationType.INTERNAL_STORAGE)
+        and children_map.get(warehouse_loc.pk)
+    ):
         direct_children = children_map[warehouse_loc.pk]
         root_locations = [r for r in root_locations if r.pk != warehouse_loc.pk] + direct_children
 
@@ -686,11 +709,25 @@ def _build_storage_hierarchy(
     for root in sorted(root_locations, key=lambda r: (not getattr(r, "can_sell", False), r.name)):
         clean_name = root.name[len(prefix):] if prefix and root.name.startswith(prefix) else root.name
         children = _build_children(root.pk)
+        direct = stats_map.get(root.pk, {})
+        item_count = direct.get("item_count", 0) + sum(c["item_count"] for c in children)
+        stock_value = direct.get("stock_value", Decimal("0")) + sum(
+            (c["stock_value"] for c in children), Decimal("0")
+        )
+        cst = getattr(root, "custom_storage_type", None)
+        is_default_storage = bool(
+            (cst and cst.code in ("SELLABLE", "INTERNAL"))
+            or (root.code or "").upper().endswith(("-SELL", "-SELLABLE", "-INTERNAL"))
+        )
         hierarchy.append({
             "root": root,
             "title": clean_name,
             "children": children,
             "count": _count_all_descendants(children),
+            "item_count": item_count,
+            "stock_value": stock_value,
+            "stock_balance_display": format_money(stock_value, currency=currency),
+            "is_default_storage": is_default_storage,
         })
 
     return hierarchy
@@ -853,12 +890,31 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
 
     warehouse_loc = services.get_or_create_location_for_warehouse(warehouse)
     sellable_loc, internal_loc = services.ensure_warehouse_storage_locations(warehouse)
-    storage_types = selectors.list_warehouse_storage_types(
-        organization=org, warehouse=warehouse, active_only=False
+    storage_types = list(
+        selectors.list_warehouse_storage_types(
+            organization=org, warehouse=warehouse, active_only=False
+        )
     )
     locations = selectors.list_inventory_locations(
         organization=org, warehouse=warehouse, active_only=True
     ).select_related("custom_storage_type")
+
+    loc_by_st_id: dict[int, InventoryLocation] = {}
+    for loc in locations:
+        if loc.custom_storage_type_id and (
+            loc.custom_storage_type_id not in loc_by_st_id or loc.parent_id is None
+        ):
+            loc_by_st_id[loc.custom_storage_type_id] = loc
+    for st in storage_types:
+        linked_loc = loc_by_st_id.get(st.pk)
+        if not linked_loc and st.code == "SELLABLE":
+            linked_loc = sellable_loc
+        elif not linked_loc and st.code == "INTERNAL":
+            linked_loc = internal_loc
+        st.loc_id = linked_loc.pk if linked_loc else None
+        st.loc_code = (linked_loc.code if linked_loc and linked_loc.code else st.code)
+        st.loc_address = linked_loc.address if linked_loc else ""
+        st.loc_notes = (linked_loc.notes if linked_loc else "") or st.description or ""
 
     loc_stock_stats: dict[int, dict[str, Any]] = {}
     for row in (
@@ -886,6 +942,13 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
         stock_stats=loc_stock_stats,
         currency=org.currency,
     )
+    stock_by_st_id = {
+        n["root"].custom_storage_type_id: n["item_count"] > 0
+        for n in storage_hierarchy
+        if n["root"].custom_storage_type_id
+    }
+    for st in storage_types:
+        st.has_stock = stock_by_st_id.get(st.pk, False)
 
     inbound_routes = selectors.list_supply_routes(
         organization=org, destination_location=warehouse_loc

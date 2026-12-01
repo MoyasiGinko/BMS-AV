@@ -28,20 +28,25 @@
       </span>
 
       {% if can_manage %}
-        <form method="post" action="{% url 'warehouses:location_list' %}" class="inline" onsubmit="return confirm('{% trans "Delete this storage bin?" %}');">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="delete" />
-          <input type="hidden" name="return_url" value="storage" />
-          <input type="hidden" name="warehouse_id" value="{{ warehouse.pk }}" />
-          <input type="hidden" name="location_id" value="{{ b.loc.pk }}" />
+        <div class="flex items-center gap-1.5">
           <button
-            type="submit"
+            type="button"
+            @click.stop="openEditLocation('{{ b.loc.pk }}', '{{ b.title|default:b.loc.name|escapejs }}', '{{ b.loc.code|default:''|escapejs }}', '{{ b.loc.location_type }}', '{{ b.loc.parent_id|default:'' }}', {{ b.loc.is_stock_holding|lower }}, {{ b.loc.is_active|lower }}, '{{ b.loc.address|default:''|escapejs }}', '{{ b.loc.notes|default:''|escapejs }}', '{{ b.loc.storage_type|default:'sellable' }}', '{{ b.loc.custom_storage_type_id|default:'' }}')"
+            title="{% trans 'Edit bin' %}"
+            aria-label="{% trans 'Edit bin' %}"
+            class="h-6 px-2 rounded-md bg-[var(--surface-2)] hover:bg-[var(--border)] text-[var(--text)] font-semibold text-[11px] transition cursor-pointer inline-flex items-center justify-center"
+          >
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+          </button>
+          <button
+            type="button"
+            @click.stop="openDeleteStorage('delete', '{{ b.loc.pk }}', '', '{{ b.title|default:b.loc.name|escapejs }}', {{ b.item_count|yesno:'true,false' }})"
             title="{% trans 'Delete bin' %}"
             class="h-6 px-2 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[11px] transition cursor-pointer"
           >
             {% trans "Delete" %}
           </button>
-        </form>
+        </div>
       {% endif %}
     </div>
   </div>

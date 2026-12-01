@@ -661,6 +661,21 @@ class WarehouseTransferPermission(TenantModel):
         default=1,
         help_text=_("Priority order when selecting replenishment sources (1 = primary)."),
     )
+    lead_time_days = models.PositiveIntegerField(
+        _("lead time (days)"),
+        default=1,
+        help_text=_("Expected transit or delivery lead time in days."),
+    )
+    is_preferred = models.BooleanField(
+        _("is preferred"),
+        default=False,
+        help_text=_("Primary preferred supply source for the destination warehouse."),
+    )
+    can_auto_replenish = models.BooleanField(
+        _("can auto-replenish"),
+        default=True,
+        help_text=_("Allow automated replenishment suggestions along this route."),
+    )
     is_active = models.BooleanField(default=True)
     notes = models.TextField(blank=True, default="")
 

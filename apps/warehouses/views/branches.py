@@ -224,7 +224,6 @@ def _handle_branch_config_update(
     address = request.POST.get("address", "").strip()
     is_hq = request.POST.get("is_headquarters") in ("on", "true", "True", "1")
     is_active = request.POST.get("is_active") in ("on", "true", "True", "1")
-    requires_auth = request.POST.get("requires_transfer_authorization") in ("on", "true", "True", "1")
 
     if not name:
         messages.error(request, _("Branch name is required."))
@@ -239,12 +238,6 @@ def _handle_branch_config_update(
             phone=phone,
             is_headquarters=is_hq,
             is_active=is_active,
-            actor=request.user,
-        )
-        services.set_branch_transfer_authorization_requirement(
-            organization=org,
-            branch=branch,
-            requires_authorization=requires_auth,
             actor=request.user,
         )
         messages.success(request, _("Branch configurations saved."))
