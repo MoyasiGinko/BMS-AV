@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -97,25 +97,23 @@ def _get_or_create_stock_level(
     warehouse: Warehouse,
     product: Product,
     variant: ProductVariant | None = None,
+    location: InventoryLocation | None = None,
 ) -> StockLevel:
     """Helper to retrieve or initialize a StockLevel record under a row-level lock."""
-    level = (
-        StockLevel.all_tenants.select_for_update()
-        .filter(
-            organization=organization,
-            warehouse=warehouse,
-            product=product,
-            variant=variant,
-        )
-        .first()
-    )
+    lookup: dict[str, Any] = {
+        "organization": organization,
+        "warehouse": warehouse,
+        "product": product,
+        "variant": variant,
+    }
+    if location is not None:
+        lookup["location"] = location
+
+    level = StockLevel.all_tenants.select_for_update().filter(**lookup).first()
     if level is None:
-        loc = get_or_create_location_for_warehouse(warehouse)
+        loc = location or get_or_create_location_for_warehouse(warehouse)
         level, _ = StockLevel.all_tenants.get_or_create(
-            organization=organization,
-            warehouse=warehouse,
-            product=product,
-            variant=variant,
+            **lookup,
             defaults={
                 "location": loc,
                 "on_hand": DECIMAL_ZERO,
@@ -124,19 +122,10 @@ def _get_or_create_stock_level(
                 "avg_cost": DECIMAL_ZERO,
             },
         )
-        level = (
-            StockLevel.all_tenants.select_for_update()
-            .filter(
-                organization=organization,
-                warehouse=warehouse,
-                product=product,
-                variant=variant,
-            )
-            .first()
-        )
+        level = StockLevel.all_tenants.select_for_update().filter(**lookup).first()
         assert level is not None
     elif level.location_id is None:
-        loc = get_or_create_location_for_warehouse(warehouse)
+        loc = location or get_or_create_location_for_warehouse(warehouse)
         level.location = loc
         level.save(update_fields=["location", "updated_at"])
     return level
@@ -331,6 +320,7 @@ def receive_stock(
     quantity: Decimal,
     unit_cost: Decimal,
     variant: ProductVariant | None = None,
+    location: InventoryLocation | None = None,
     movement_type: str = MovementType.RECEIPT,
     reference_type: str = "",
     reference_id: str = "",
@@ -383,6 +373,7 @@ def receive_stock(
         warehouse=warehouse,
         product=product,
         variant=variant,
+        location=location,
     )
 
     strategy = costing_strategy or get_costing_strategy(organization)
@@ -1295,13 +1286,40 @@ def _build_receipt_map(
         return receipt_map
     for rl in receipt_lines:
         line_id = rl.get("line_id") or rl.get("id")
-        if line_id:
-            receipt_map[int(line_id)] = {
+        if not line_id:
+            raise TransferError(_("A transfer line is required for each receipt entry."))
+        try:
+            parsed_line_id = int(line_id)
+        except (TypeError, ValueError) as exc:
+            raise TransferError(_("Receipt line ID is invalid.")) from exc
+        if parsed_line_id in receipt_map:
+            raise TransferError(_("Each transfer line can only be received once per receipt."))
+        try:
+            receipt_map[parsed_line_id] = {
                 "received": Decimal(str(rl.get("quantity_received", 0))),
                 "damaged": Decimal(str(rl.get("quantity_damaged", 0))),
                 "missing": Decimal(str(rl.get("quantity_missing", 0))),
             }
+        except InvalidOperation as exc:
+            raise TransferError(_("Receipt quantities must be valid decimals.")) from exc
     return receipt_map
+
+
+def _validate_transfer_receipt_quantities(
+    lines: list[StockTransferLine],
+    receipt_map: dict[int, dict[str, Decimal]],
+) -> None:
+    lines_by_id = {line.pk: line for line in lines}
+    for line_id, quantities in receipt_map.items():
+        line = lines_by_id.get(line_id)
+        if line is None:
+            raise TransferError(_("Receipt line does not belong to this transfer."))
+        dispatched = line.quantity_dispatched if line.quantity_dispatched > DECIMAL_ZERO else line.quantity
+        remaining = dispatched - line.quantity_received - line.quantity_damaged - line.quantity_missing
+        if any(not quantity.is_finite() or quantity < DECIMAL_ZERO for quantity in quantities.values()):
+            raise TransferError(_("Receipt quantities must be finite and cannot be negative."))
+        if sum(quantities.values(), DECIMAL_ZERO) > remaining:
+            raise TransferError(_("Receipt quantities exceed the remaining dispatched quantity."))
 
 
 @transaction.atomic
@@ -1334,6 +1352,8 @@ def receive_stock_transfer(
         raise TransferError("Cannot receive a transfer with no lines.")
 
     receipt_map = _build_receipt_map(receipt_lines)
+    _validate_transfer_receipt_quantities(lines, receipt_map)
+
     all_fully_accounted = True
 
     for line in lines:

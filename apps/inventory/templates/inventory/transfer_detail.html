@@ -21,7 +21,7 @@
                     <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-ink font-mono">
                         {{ transfer.transfer_number }}
                     </h1>
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-2xs">
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold text-white shadow-2xs {% if transfer.status == 'completed' %}bg-emerald-600{% elif transfer.status == 'cancelled' or transfer.status == 'rejected' %}bg-rose-600{% elif transfer.status == 'in_transit' or transfer.status == 'dispatched' or transfer.status == 'partially_received' %}bg-sky-600{% else %}bg-amber-500{% endif %}">
                         {{ transfer.get_status_display }}
                     </span>
                 </div>
@@ -39,7 +39,7 @@
             <div class="rounded-2xl border border-line bg-surface shadow-xs overflow-hidden">
                 <div class="p-7 sm:p-8 border-b border-line">
                     <h2 class="text-lg font-bold text-ink">{% trans "Transferred Items" %}</h2>
-                    <p class="text-xs text-muted mt-0.5">{% trans "Inventory stock lines transferred across warehouse facilities." %}</p>
+                    <p class="text-xs text-muted mt-0.5">{% trans "Stock moved between warehouses." %}</p>
                 </div>
 
                 <div class="overflow-x-auto">
@@ -104,7 +104,7 @@
 
                     <div>
                         <span class="text-xs font-bold text-muted uppercase tracking-wider block mb-1">{% trans "Initiated By" %}</span>
-                        <div class="text-sm font-semibold text-muted">{{ transfer.created_by.get_full_name|default:transfer.created_by.email|default:"System" }}</div>
+                        <div class="text-sm font-semibold text-muted">{{ transfer.created_by.get_full_name|default:transfer.created_by.email|default:_("System") }}</div>
                     </div>
                 </div>
             </div>

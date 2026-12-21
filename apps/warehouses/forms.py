@@ -6,7 +6,6 @@ from typing import Any
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from apps.catalog.models import Product, ProductVariant
 from apps.inventory.forms import StockTransferForm
 from apps.inventory.models import LocationType, StorageType
 from apps.tenancy.models import Warehouse, WarehouseType
@@ -391,28 +390,13 @@ class WarehouseStockTransferForm(forms.Form):
         required=False,
         widget=forms.TextInput(attrs={"class": "form-input"}),
     )
-    product_id = forms.IntegerField(
-        label=_("Product"),
-        widget=forms.Select(attrs={"class": "form-select"}),
-    )
-    variant_id = forms.IntegerField(
-        label=_("Variant"),
-        required=False,
-        widget=forms.Select(attrs={"class": "form-select"}),
-    )
-    quantity = forms.DecimalField(
-        label=_("Quantity"),
-        max_digits=18,
-        decimal_places=4,
-        widget=forms.NumberInput(attrs={"class": "form-input", "min": "0.0001", "step": "any"}),
-    )
     mode = forms.ChoiceField(
         label=_("Transfer Pipeline Mode"),
         choices=[
             ("request", _("Request Transfer (Requires Sender & Receiver Dual Verification)")),
             ("direct", _("Direct Transfer (Immediate Completion & Auto-Post)")),
         ],
-        initial="direct",
+        initial="request",
         required=False,
         widget=forms.Select(attrs={"class": "form-select"}),
     )
@@ -432,7 +416,7 @@ class WarehouseStockTransferForm(forms.Form):
         super().__init__(*args, **kwargs)
 
         whs = (
-            Warehouse.all_tenants.filter(organization=organization, is_active=True)
+            Warehouse.objects.filter(organization=organization, is_active=True)
             .select_related("branch")
             .order_by("name")
         )
@@ -448,20 +432,11 @@ class WarehouseStockTransferForm(forms.Form):
 
         self.fields["source_warehouse_id"].widget.choices = wh_choices
         self.fields["destination_warehouse_id"].widget.choices = wh_choices
-
-        prods = [
-            (p.pk, f"{p.name} ({p.sku})")
-            for p in Product.all_tenants.filter(organization=organization, is_active=True).order_by("name")
-        ]
-        self.fields["product_id"].widget.choices = prods
-
-        variants = [("", str(_("No variant / Base product")))] + [
-            (v.pk, f"{v.product.name} - {v.name} ({v.sku})")
-            for v in ProductVariant.all_tenants.filter(organization=organization, is_active=True)
-            .select_related("product")
-            .order_by("product__name", "name")
-        ]
-        self.fields["variant_id"].widget.choices = variants
+        if wh_choices:
+            default_warehouse_id = wh_choices[0][0]
+            for field_name in ("source_warehouse_id", "destination_warehouse_id"):
+                if self.initial.get(field_name) is None:
+                    self.initial[field_name] = default_warehouse_id
 
     def clean_source_storage_type(self) -> str:
         return self.cleaned_data.get("source_storage_type") or StorageType.SELLABLE
@@ -470,7 +445,21 @@ class WarehouseStockTransferForm(forms.Form):
         return self.cleaned_data.get("destination_storage_type") or StorageType.SELLABLE
 
     def clean_mode(self) -> str:
-        return self.cleaned_data.get("mode") or "direct"
+        return self.cleaned_data.get("mode") or "request"
+
+
+class WarehouseStockTransferLineForm(forms.Form):
+    """Validate one product or variant quantity in a transfer."""
+
+    product_id = forms.IntegerField(widget=forms.HiddenInput)
+    variant_id = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    quantity = forms.DecimalField(
+        required=False,
+        min_value=Decimal("0"),
+        max_digits=18,
+        decimal_places=4,
+        widget=forms.TextInput(),
+    )
 
 
 class TransferDispatchForm(forms.Form):
@@ -547,4 +536,5 @@ __all__ = [
     "TransferRejectForm",
     "WarehouseForm",
     "WarehouseStockTransferForm",
+    "WarehouseStockTransferLineForm",
 ]

@@ -1,7 +1,7 @@
 {% extends "layouts/app.html" %}
 {% load i18n %}
 
-{% block title %}{% trans "New Stock Transfer" %} | {{ request.organization.name }}{% endblock %}
+{% block title %}{% trans "Create transfer" %} | {{ request.organization.name }}{% endblock %}
 
 {% block content %}
 <div class="w-full space-y-8 pb-16">
@@ -10,11 +10,11 @@
         <nav class="flex items-center gap-2 text-sm text-slate-500 font-medium">
             <a href="{% url 'inventory:transfer_list' %}" class="hover:text-indigo-600 transition-colors">{% trans "Stock Transfers" %}</a>
             <span>/</span>
-            <span class="text-ink font-semibold">{% trans "Initiate Stock Transfer" %}</span>
+            <span class="text-ink font-semibold">{% trans "Create transfer" %}</span>
         </nav>
-        <h1 class="text-3xl font-extrabold tracking-tight text-ink">{% trans "Initiate Stock Transfer" %}</h1>
+        <h1 class="text-3xl font-extrabold tracking-tight text-ink">{% trans "Create transfer" %}</h1>
         <p class="text-sm text-slate-500 font-medium max-w-3xl">
-            {% trans "Relocate inventory between warehouses or branch facilities with atomic in-transit tracking and transit manifests." %}
+            {% trans "Move stock between warehouses." %}
         </p>
     </div>
 
@@ -35,13 +35,12 @@
 
         <!-- Bento 12-Column Responsive Layout -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 w-full">
-            <!-- Left Main Column (8 cols): Primary details -->
-            <div class="lg:col-span-8 space-y-8">
+            <!-- Main Column: Primary details -->
+            <div class="lg:col-span-12 space-y-8">
                 <!-- Card 1: Source & Destination Facilities -->
                 <div class="bg-surface border border-line rounded-2xl p-6 sm:p-8 shadow-xs neu-card space-y-6">
                     <div class="border-b border-line pb-4">
-                        <h2 class="text-xl font-extrabold text-ink tracking-tight">{% trans "Transfer Route & Warehouses" %}</h2>
-                        <p class="text-sm text-slate-500 font-medium mt-0.5">{% trans "Origin fulfillment location and receiving destination warehouse." %}</p>
+                        <h2 class="text-xl font-extrabold text-ink tracking-tight">{% trans "Warehouses" %}</h2>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -70,8 +69,7 @@
                 <!-- Card 2: Product & Quantity to Transfer -->
                 <div class="bg-surface border border-line rounded-2xl p-6 sm:p-8 shadow-xs neu-card space-y-6">
                     <div class="border-b border-line pb-4">
-                        <h2 class="text-xl font-extrabold text-ink tracking-tight">{% trans "Item & Transfer Quantity" %}</h2>
-                        <p class="text-sm text-slate-500 font-medium mt-0.5">{% trans "Selected product SKU, variant, and unit quantity to ship." %}</p>
+                        <h2 class="text-xl font-extrabold text-ink tracking-tight">{% trans "Product" %}</h2>
                     </div>
 
                     <div class="space-y-6">
@@ -112,8 +110,7 @@
                 <!-- Card 3: Transfer Instructions & Logistics -->
                 <div class="bg-surface border border-line rounded-2xl p-6 sm:p-8 shadow-xs neu-card space-y-6">
                     <div class="border-b border-line pb-4">
-                        <h2 class="text-xl font-extrabold text-ink tracking-tight">{% trans "Logistics Notes & Shipping Instructions" %}</h2>
-                        <p class="text-sm text-slate-500 font-medium mt-0.5">{% trans "Carrier tracking, internal courier notes, or driver instructions." %}</p>
+                        <h2 class="text-xl font-extrabold text-ink tracking-tight">{% trans "Notes" %}</h2>
                     </div>
 
                     <div>
@@ -128,40 +125,19 @@
                 </div>
             </div>
 
-            <!-- Right Column (4 cols): Information & Transit Rules -->
-            <div class="lg:col-span-4 space-y-8">
-                <div class="bg-surface border border-line rounded-2xl p-6 sm:p-8 shadow-xs neu-card space-y-6">
-                    <div class="border-b border-line pb-4">
-                        <h2 class="text-lg font-extrabold text-ink tracking-tight">{% trans "Transit Architecture" %}</h2>
-                        <p class="text-xs text-slate-500 font-medium mt-0.5">{% trans "How transfer tracking works." %}</p>
-                    </div>
-
-                    <div class="space-y-4 text-xs text-slate-500 leading-relaxed font-medium">
-                        <div class="p-4 rounded-xl bg-surface-2/40 border border-line/60">
-                            <span class="block font-bold text-ink mb-1">{% trans "1. Dispatch & In-Transit" %}</span>
-                            {% trans "Upon dispatch, stock is removed from origin on-hand and placed into the virtual in-transit ledger balance." %}
-                        </div>
-
-                        <div class="p-4 rounded-xl bg-surface-2/40 border border-line/60">
-                            <span class="block font-bold text-ink mb-1">{% trans "2. Receipt Confirmation" %}</span>
-                            {% trans "Destination warehouse acknowledges incoming stock quantity to clear in-transit balance and commit to destination stock." %}
-                        </div>
-                    </div>
-                </div>
-            </div>
         </div>
 
         <!-- Symmetrical Bottom Footer Action Bar -->
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 sm:p-7 rounded-2xl border border-line bg-surface shadow-xs">
             <a href="{% url 'inventory:transfer_list' %}" class="neu-btn-ghost inline-flex items-center px-6 py-3 rounded-xl text-sm font-bold text-muted hover:text-ink bg-surface-2 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all cursor-pointer">
-                &larr; {% trans "Cancel and Return" %}
+                &larr; {% trans "Cancel" %}
             </a>
             <div class="flex items-center gap-4">
                 <button type="submit" class="neu-btn-primary inline-flex items-center px-8 py-3.5 rounded-xl text-base font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md transition-all active:scale-95 cursor-pointer">
                     <svg class="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
                     </svg>
-                    {% trans "Execute Transfer" %}
+                    {% trans "Create transfer" %}
                 </button>
             </div>
         </div>

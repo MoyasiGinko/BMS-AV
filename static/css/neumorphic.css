@@ -788,7 +788,7 @@ input[class*="pl-14"] {
 }
 
 [data-theme="neumorphic"] input.stepper-input,
-[data-theme="neumorphic"] input[name*="quantity"] {
+[data-theme="neumorphic"] input[name*="quantity"]:not([data-transfer-quantity]) {
   min-height: unset !important;
   height: 36px !important;
   width: 52px !important;
@@ -807,7 +807,7 @@ input[class*="pl-14"] {
 }
 
 input.stepper-input,
-input[name*="quantity"] {
+input[name*="quantity"]:not([data-transfer-quantity]) {
   min-height: unset !important;
   height: 36px !important;
   width: 52px !important;
@@ -1419,7 +1419,7 @@ html[data-theme="spatial"],
   padding-left: 8px !important;
 }
 [data-theme="neumorphic"] table input.stepper-input,
-[data-theme="neumorphic"] table input[name*="quantity"] {
+[data-theme="neumorphic"] table input[name*="quantity"]:not([data-transfer-quantity]) {
   text-align: center !important;
   padding-left: 0 !important;
   padding-right: 0 !important;

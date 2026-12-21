@@ -10,13 +10,16 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.http import HttpRequest, HttpResponse
+from django.db.models import Prefetch
+from django.forms import formset_factory
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods
 
-from apps.catalog.models import Product, ProductVariant
+from apps.catalog.models import Product, ProductType, ProductVariant
 from apps.core.permissions import check_object_scope, scope_queryset
+from apps.inventory import selectors as inventory_selectors
 from apps.inventory.models import InventoryLocation, StockMovement, StockTransfer, StorageType, TransferStatus
 from apps.tenancy.models import Warehouse
 from apps.warehouses import selectors, services
@@ -25,6 +28,7 @@ from apps.warehouses.forms import (
     TransferReceiveForm,
     TransferRejectForm,
     WarehouseStockTransferForm,
+    WarehouseStockTransferLineForm,
 )
 from apps.warehouses.views.common import (
     ValidationError,
@@ -84,6 +88,151 @@ def transfer_list_view(request: HttpRequest) -> HttpResponse:
     )
 
 
+def _transfer_product_items(organization: Any) -> list[dict[str, Any]]:
+    variants = ProductVariant.objects.filter(
+        organization=organization,
+        is_active=True,
+    ).order_by("name")
+    products = (
+        Product.objects.filter(
+            organization=organization,
+            is_active=True,
+            type=ProductType.STOCK,
+        )
+        .select_related("unit", "category")
+        .prefetch_related(Prefetch("variants", queryset=variants))
+        .order_by("name")
+    )
+    items = []
+    for product in products:
+        items.append({"product": product, "variant": None})
+        items.extend({"product": product, "variant": variant} for variant in product.variants.all())
+    return items
+
+
+def _transfer_stock_by_warehouse(
+    *, organization: Any, warehouse: Warehouse | None
+) -> dict[str, dict[str, str]]:
+    if warehouse is None:
+        return {}
+    return {
+        f"{level.product_id}:{level.variant_id or 0}": {
+            "on_hand": str(level.on_hand),
+            "available": str(level.available),
+            "on_hand_display": _format_stock_quantity(level.on_hand),
+            "available_display": _format_stock_quantity(level.available),
+        }
+        for level in inventory_selectors.list_stock_levels(organization=organization, warehouse=warehouse)
+    }
+
+
+def _format_stock_quantity(quantity: Decimal) -> str:
+    if quantity == 0:
+        return "0"
+    formatted = format(quantity, "f")
+    if "." in formatted:
+        formatted = formatted.rstrip("0").rstrip(".")
+    return "0" if formatted == "-0" else formatted
+
+
+def _transfer_stock_data_response(request: HttpRequest, organization: Any) -> JsonResponse:
+    warehouses = {
+        str(warehouse.pk): warehouse
+        for warehouse in selectors.list_warehouses(
+            organization=organization,
+            active_only=True,
+        )
+    }
+    selected: dict[str, Warehouse | None] = {}
+    for field_name in ("source_warehouse_id", "destination_warehouse_id"):
+        raw_id = request.GET.get(field_name, "").strip()
+        if raw_id and (not raw_id.isdigit() or raw_id not in warehouses):
+            return JsonResponse({"error": str(_("The selected warehouse is unavailable."))}, status=404)
+        selected[field_name] = warehouses.get(raw_id)
+
+    return JsonResponse(
+        {
+            "source": _transfer_stock_by_warehouse(
+                organization=organization,
+                warehouse=selected["source_warehouse_id"],
+            ),
+            "destination": _transfer_stock_by_warehouse(
+                organization=organization,
+                warehouse=selected["destination_warehouse_id"],
+            ),
+        }
+    )
+
+
+def _transfer_line_formset(items: list[dict[str, Any]], data: Any = None) -> Any:
+    initial = [
+        {
+            "product_id": item["product"].pk,
+            "variant_id": item["variant"].pk if item["variant"] else "",
+        }
+        for item in items
+    ]
+    formset_class = formset_factory(
+        WarehouseStockTransferLineForm,
+        extra=0,
+        max_num=max(1, len(initial)),
+        validate_max=True,
+    )
+    return formset_class(data=data, initial=initial, prefix="lines")
+
+
+def _collect_transfer_lines(
+    line_formset: Any,
+    items: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    item_by_key = {
+        (item["product"].pk, item["variant"].pk if item["variant"] else None): item for item in items
+    }
+    lines_data = []
+    selected_keys: set[tuple[int, int | None]] = set()
+
+    for line_form in line_formset.forms:
+        cleaned = line_form.cleaned_data
+        quantity = cleaned.get("quantity")
+        if quantity is None:
+            continue
+
+        product_id = cleaned.get("product_id")
+        variant_id = cleaned.get("variant_id") or None
+        key = (product_id, variant_id)
+        item = item_by_key.get(key)
+        if item is None:
+            line_form.add_error(None, _("Select an active stock product and its matching variant."))
+            continue
+        if key in selected_keys:
+            line_form.add_error(None, _("A product variant can only appear once."))
+            continue
+
+        if quantity <= 0:
+            line_form.add_error("quantity", _("Enter a quantity greater than zero."))
+            continue
+
+        precision = min(item["product"].unit.precision, 4)
+        quantity_step = Decimal(1).scaleb(-precision)
+        if quantity.quantize(quantity_step) != quantity:
+            if precision == 0:
+                error = _("Enter a whole number.")
+            else:
+                error = _("Use up to %(precision)s decimal places.") % {"precision": precision}
+            line_form.add_error("quantity", error)
+            continue
+
+        selected_keys.add(key)
+        lines_data.append(
+            {
+                "product": item["product"],
+                "variant": item["variant"],
+                "quantity": quantity,
+            }
+        )
+    return lines_data
+
+
 def _validate_transfer_allowed(
     request: HttpRequest,
     org: Any,
@@ -110,25 +259,32 @@ def _validate_transfer_allowed(
 
 
 def _handle_transfer_create_post(
-    request: HttpRequest, org: Any, form: WarehouseStockTransferForm
+    request: HttpRequest,
+    org: Any,
+    form: WarehouseStockTransferForm,
+    lines_data: list[dict[str, Any]],
 ) -> HttpResponse | None:
-    src_wh = get_object_or_404(
-        Warehouse.all_tenants, organization=org, pk=form.cleaned_data["source_warehouse_id"]
-    )
+    src_wh = get_object_or_404(Warehouse.objects, organization=org, pk=form.cleaned_data["source_warehouse_id"])
     dest_wh = get_object_or_404(
-        Warehouse.all_tenants, organization=org, pk=form.cleaned_data["destination_warehouse_id"]
+        Warehouse.objects,
+        organization=org,
+        pk=form.cleaned_data["destination_warehouse_id"],
     )
     # Dynamically resolve source storage location
     src_st_code = form.cleaned_data.get("source_storage_type", "").strip()
     src_loc = None
     if src_st_code.isdigit():
-        src_loc = InventoryLocation.all_tenants.filter(organization=org, warehouse=src_wh, pk=int(src_st_code)).first()
+        src_loc = InventoryLocation.objects.filter(
+            organization=org,
+            warehouse=src_wh,
+            pk=int(src_st_code),
+        ).first()
     if not src_loc and src_st_code:
         src_loc = (
-            InventoryLocation.all_tenants.filter(
+            InventoryLocation.objects.filter(
                 organization=org, warehouse=src_wh, custom_storage_type__code__iexact=src_st_code, is_active=True
             ).first()
-            or InventoryLocation.all_tenants.filter(
+            or InventoryLocation.objects.filter(
                 organization=org, warehouse=src_wh, storage_type__iexact=src_st_code, is_active=True
             ).first()
         )
@@ -143,13 +299,17 @@ def _handle_transfer_create_post(
     dest_st_code = form.cleaned_data.get("destination_storage_type", "").strip()
     dest_loc = None
     if dest_st_code.isdigit():
-        dest_loc = InventoryLocation.all_tenants.filter(organization=org, warehouse=dest_wh, pk=int(dest_st_code)).first()
+        dest_loc = InventoryLocation.objects.filter(
+            organization=org,
+            warehouse=dest_wh,
+            pk=int(dest_st_code),
+        ).first()
     if not dest_loc and dest_st_code:
         dest_loc = (
-            InventoryLocation.all_tenants.filter(
+            InventoryLocation.objects.filter(
                 organization=org, warehouse=dest_wh, custom_storage_type__code__iexact=dest_st_code, is_active=True
             ).first()
-            or InventoryLocation.all_tenants.filter(
+            or InventoryLocation.objects.filter(
                 organization=org, warehouse=dest_wh, storage_type__iexact=dest_st_code, is_active=True
             ).first()
         )
@@ -165,11 +325,6 @@ def _handle_transfer_create_post(
     ):
         return None
 
-    prod = get_object_or_404(Product.all_tenants, organization=org, pk=form.cleaned_data["product_id"])
-    var_id = form.cleaned_data.get("variant_id")
-    variant = ProductVariant.all_tenants.filter(organization=org, pk=var_id).first() if var_id else None
-
-    lines_data = [{"product": prod, "variant": variant, "quantity": form.cleaned_data["quantity"]}]
     notes = form.cleaned_data.get("notes", "")
     mode = form.cleaned_data.get("mode", "request")
 
@@ -213,6 +368,67 @@ def _handle_transfer_create_post(
     return None
 
 
+def _process_transfer_create_post(
+    request: HttpRequest,
+    organization: Any,
+    products: list[dict[str, Any]],
+) -> tuple[WarehouseStockTransferForm, Any, HttpResponse | None]:
+    form = WarehouseStockTransferForm(request.POST, organization=organization)
+    line_formset = _transfer_line_formset(products, request.POST)
+    form_valid = form.is_valid()
+    line_formset_valid = line_formset.is_valid()
+
+    if form_valid and line_formset_valid:
+        lines_data = _collect_transfer_lines(line_formset, products)
+        if any(line_form.errors for line_form in line_formset.forms):
+            line_formset_valid = False
+        if not lines_data:
+            form.add_error(None, _("Enter a positive quantity for at least one product."))
+            form_valid = False
+        if form_valid and line_formset_valid:
+            response = _handle_transfer_create_post(request, organization, form, lines_data)
+            return form, line_formset, response
+    return form, line_formset, None
+
+
+def _transfer_create_get_form(request: HttpRequest, organization: Any) -> WarehouseStockTransferForm:
+    initial = {}
+    dest_branch_id = request.GET.get("destination_branch")
+    if dest_branch_id and dest_branch_id.isdigit():
+        from apps.warehouses.selectors import get_default_warehouse_for_branch  # noqa: PLC0415
+
+        warehouse = get_default_warehouse_for_branch(
+            organization=organization,
+            branch_id=int(dest_branch_id),
+        )
+        if warehouse:
+            initial["destination_warehouse_id"] = warehouse.pk
+        else:
+            warehouse = Warehouse.objects.filter(
+                organization=organization,
+                branch_id=dest_branch_id,
+                is_active=True,
+            ).first()
+            if warehouse:
+                initial["destination_warehouse_id"] = warehouse.pk
+
+    if request.GET.get("destination_warehouse"):
+        initial["destination_warehouse_id"] = request.GET["destination_warehouse"]
+    if request.GET.get("source_warehouse"):
+        initial["source_warehouse_id"] = request.GET["source_warehouse"]
+    return WarehouseStockTransferForm(organization=organization, initial=initial)
+
+
+def _selected_warehouse(
+    warehouse_id: Any,
+    available_warehouses: dict[int, Warehouse],
+) -> Warehouse | None:
+    raw_id = str(warehouse_id)
+    if not raw_id.isdigit():
+        return None
+    return available_warehouses.get(int(raw_id))
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def transfer_create_view(request: HttpRequest) -> HttpResponse:
@@ -220,39 +436,64 @@ def transfer_create_view(request: HttpRequest) -> HttpResponse:
     org = _get_org(request)
     if not _can_manage(request.user, org):
         raise PermissionDenied(_("You do not have permission to transfer stock."))
+    if request.method == "GET" and request.GET.get("stock_data") == "1":
+        return _transfer_stock_data_response(request, org)
 
+    products = _transfer_product_items(org)
     if request.method == "POST":
-        form = WarehouseStockTransferForm(request.POST, organization=org)
-        if form.is_valid():
-            redirect_response = _handle_transfer_create_post(request, org, form)
-            if redirect_response:
-                return redirect_response
+        form, line_formset, redirect_response = _process_transfer_create_post(request, org, products)
+        if redirect_response:
+            return redirect_response
     else:
-        initial = {}
-        dest_branch_id = request.GET.get("destination_branch")
-        if dest_branch_id and dest_branch_id.isdigit():
-            from apps.warehouses.selectors import get_default_warehouse_for_branch  # noqa: PLC0415
+        form = _transfer_create_get_form(request, org)
+        line_formset = _transfer_line_formset(products)
 
-            wh = get_default_warehouse_for_branch(organization=org, branch_id=int(dest_branch_id))
-            if wh:
-                initial["destination_warehouse_id"] = wh.pk
-            else:
-                wh = (
-                    Warehouse.all_tenants.filter(organization=org, branch_id=dest_branch_id, is_active=True)
-                    .first()
-                )
-                if wh:
-                    initial["destination_warehouse_id"] = wh.pk
-
-        if request.GET.get("destination_warehouse"):
-            initial["destination_warehouse_id"] = request.GET.get("destination_warehouse")
-        if request.GET.get("source_warehouse"):
-            initial["source_warehouse_id"] = request.GET.get("source_warehouse")
-        if request.GET.get("product_id"):
-            initial["product_id"] = request.GET.get("product_id")
-
-        form = WarehouseStockTransferForm(organization=org, initial=initial)
-
+    available_warehouses = {
+        warehouse.pk: warehouse for warehouse in selectors.list_warehouses(organization=org, active_only=True)
+    }
+    source_warehouse = _selected_warehouse(form["source_warehouse_id"].value(), available_warehouses)
+    destination_warehouse = _selected_warehouse(
+        form["destination_warehouse_id"].value(),
+        available_warehouses,
+    )
+    source_stock = _transfer_stock_by_warehouse(organization=org, warehouse=source_warehouse)
+    destination_stock = _transfer_stock_by_warehouse(organization=org, warehouse=destination_warehouse)
+    line_rows = []
+    for item, line_form in zip(products, line_formset.forms, strict=False):
+        key = f"{item['product'].pk}:{item['variant'].pk if item['variant'] else 0}"
+        precision = min(item["product"].unit.precision, 4)
+        precision_error = (
+            _("Enter a whole number.")
+            if precision == 0
+            else _("Use up to %(precision)s decimal places.") % {"precision": precision}
+        )
+        line_rows.append(
+            {
+                **item,
+                "key": key,
+                "form": line_form,
+                "quantity_precision": precision,
+                "precision_error": precision_error,
+                "source_stock": source_stock.get(
+                    key,
+                    {
+                        "on_hand": "0.0000",
+                        "available": "0.0000",
+                        "on_hand_display": "0",
+                        "available_display": "0",
+                    },
+                ),
+                "destination_stock": destination_stock.get(
+                    key,
+                    {
+                        "on_hand": "0.0000",
+                        "available": "0.0000",
+                        "on_hand_display": "0",
+                        "available_display": "0",
+                    },
+                ),
+            }
+        )
     storage_types = selectors.list_warehouse_storage_types(organization=org, active_only=True)
 
     return render(
@@ -261,6 +502,8 @@ def transfer_create_view(request: HttpRequest) -> HttpResponse:
         {
             "organization": org,
             "form": form,
+            "line_formset": line_formset,
+            "line_rows": line_rows,
             "storage_types": storage_types,
             "active_subtab": "transfers",
         },

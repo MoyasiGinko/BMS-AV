@@ -196,3 +196,60 @@ class TestTransferLifecycle:
             # Cannot dispatch rejected transfer
             with pytest.raises(TransferError):
                 services.dispatch_stock_transfer(organization=transfer_org, transfer=transfer)
+
+    def test_receipt_cannot_exceed_remaining_dispatched_quantity(
+        self,
+        transfer_org: Organization,
+        wh_source: Warehouse,
+        wh_dest: Warehouse,
+        transfer_product: Product,
+    ) -> None:
+        with tenant_context(transfer_org):
+            services.receive_stock(
+                organization=transfer_org,
+                warehouse=wh_source,
+                product=transfer_product,
+                quantity=Decimal("20.0000"),
+                unit_cost=Decimal("1800.0000"),
+            )
+            transfer = services.create_stock_transfer(
+                organization=transfer_org,
+                source_warehouse=wh_source,
+                destination_warehouse=wh_dest,
+                lines=[{"product": transfer_product, "quantity": Decimal("20.0000")}],
+            )
+            services.submit_stock_transfer(organization=transfer_org, transfer=transfer)
+            services.approve_stock_transfer(organization=transfer_org, transfer=transfer)
+            transfer = services.dispatch_stock_transfer(organization=transfer_org, transfer=transfer)
+            line = transfer.lines.first()
+
+            transfer = services.receive_stock_transfer(
+                organization=transfer_org,
+                transfer=transfer,
+                receipt_lines=[{"line_id": line.pk, "quantity_received": Decimal("5.0000")}],
+            )
+            with pytest.raises(TransferError, match="remaining dispatched quantity"):
+                services.receive_stock_transfer(
+                    organization=transfer_org,
+                    transfer=transfer,
+                    receipt_lines=[
+                        {
+                            "line_id": line.pk,
+                            "quantity_received": Decimal("14.0000"),
+                            "quantity_damaged": Decimal("2.0000"),
+                        }
+                    ],
+                )
+
+            line.refresh_from_db()
+            destination_level = selectors.get_stock_level(
+                organization=transfer_org,
+                warehouse=wh_dest,
+                product_id=transfer_product.pk,
+            )
+            assert transfer.status == TransferStatus.PARTIALLY_RECEIVED
+            assert line.quantity_received == Decimal("5.0000")
+            assert line.quantity_damaged == Decimal("0.0000")
+            assert destination_level is not None
+            assert destination_level.on_hand == Decimal("5.0000")
+            assert destination_level.in_transit == Decimal("15.0000")

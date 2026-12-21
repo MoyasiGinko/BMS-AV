@@ -414,8 +414,8 @@ def _handle_storage_type_post(request: HttpRequest, org: Organization, warehouse
     if action == "move_bin_stock":
         src_loc_id = request.POST.get("source_location_id")
         dst_loc_id = request.POST.get("target_location_id")
-        product_id_raw = (request.POST.get("product_id") or "").strip()
-        qty_raw = (request.POST.get("quantity") or "").strip()
+        move_product_ids = request.POST.getlist("move_product_id")
+        move_quantities = request.POST.getlist("move_quantity")
         notes = (request.POST.get("notes") or "").strip()
 
         src_loc = selectors.get_inventory_location(organization=org, location_id=src_loc_id) if src_loc_id else None
@@ -424,22 +424,25 @@ def _handle_storage_type_post(request: HttpRequest, org: Organization, warehouse
             messages.error(request, _("Please select both source and destination bins."))
             return redirect(f"/warehouses/{warehouse.pk}/#storage")
 
-        product_id = int(product_id_raw) if product_id_raw.isdigit() else None
-        qty_val: Decimal | None = None
-        if qty_raw and product_id is not None:
+        items_to_move: list[dict[str, Any]] = []
+        for idx, pid_raw in enumerate(move_product_ids):
+            pid_str = (pid_raw or "").strip()
+            if not pid_str.isdigit():
+                continue
+            qty_str = (move_quantities[idx] if idx < len(move_quantities) else "").strip()
             try:
-                qty_val = Decimal(qty_raw)
+                qty_val = Decimal(qty_str)
             except Exception:
                 messages.error(request, _("Invalid move quantity."))
                 return redirect(f"/warehouses/{warehouse.pk}/#storage")
+            items_to_move.append({"product_id": int(pid_str), "quantity": qty_val})
 
         try:
             moved = services.move_bin_stock(
                 organization=org,
                 source_location=src_loc,
                 target_location=dst_loc,
-                product_id=product_id,
-                quantity=qty_val,
+                items=items_to_move,
                 notes=notes,
                 actor=request.user,
             )
@@ -1018,7 +1021,7 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
             "product_id": sl.product_id,
             "product_name": sl.product.name,
             "sku": sl.product.sku or "",
-            "available": str((sl.on_hand - sl.reserved).normalize()),
+            "available": _format_qty(sl.on_hand - sl.reserved),
         }
         for sl in (
             StockLevel.all_tenants.filter(
@@ -1066,6 +1069,23 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
     )
     top_stock_items = base_stock_levels.order_by("-on_hand")[:5]
     stock_levels = base_stock_levels[:100]
+    current_stock_payload = [
+        {
+            "location_id": sl.location_id,
+            "product_id": sl.product_id,
+            "variant_id": sl.variant_id,
+            "product_name": (
+                f"{sl.product.name} ({sl.variant.name})"
+                if sl.variant_id
+                else sl.product.name
+            ),
+            "sku": (sl.variant.sku if sl.variant_id and sl.variant.sku else sl.product.sku) or "",
+            "on_hand": str(sl.on_hand),
+            "reserved": str(sl.reserved),
+            "available": str(sl.on_hand - sl.reserved),
+        }
+        for sl in base_stock_levels.select_related("product", "variant", "location").order_by("product__name")
+    ]
 
     overview_metrics = _calculate_warehouse_overview_metrics(
         org=org,
@@ -1113,6 +1133,7 @@ def warehouse_detail_view(request: HttpRequest, warehouse_id: int) -> HttpRespon
             "storage_hierarchy": storage_hierarchy,
             "warehouse_bins_payload": warehouse_bins_payload,
             "bin_stock_payload": bin_stock_payload,
+            "current_stock_payload": current_stock_payload,
             "bin_move_logs": bin_move_logs,
             "inbound_routes": inbound_routes,
             "outbound_routes": outbound_routes,

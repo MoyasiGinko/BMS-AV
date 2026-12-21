@@ -1,6 +1,7 @@
 
 """Tests for apps.warehouses.views."""
 
+import re
 from decimal import Decimal
 
 import pytest
@@ -8,10 +9,16 @@ from django.contrib.auth import get_user_model
 from django.test import Client
 from django.urls import reverse
 
-from apps.catalog.models import Category, Product, ProductType, Unit
+from apps.catalog.models import Category, Product, ProductType, ProductVariant, Unit
 from apps.core.tenant_context import tenant_context
 from apps.inventory import services as inv_services
-from apps.inventory.models import InventoryLocation, StockIntake, StockSupplyRoute, StockTransfer
+from apps.inventory.models import (
+    InventoryLocation,
+    StockIntake,
+    StockSupplyRoute,
+    StockTransfer,
+    WarehouseStorageType,
+)
 from apps.tenancy.models import Branch, BranchWarehouse, Membership, Organization, Role, Warehouse
 from apps.warehouses import services as wh_services
 
@@ -322,8 +329,53 @@ def test_transfer_list_view_get(wh_view_env):
 
 
 @pytest.mark.django_db
-def test_transfer_create_and_detail_views(wh_view_env):
+def test_transfer_form_storage_choices_are_scoped_to_warehouse(wh_view_env):
+    org = wh_view_env["org"]
+    source_warehouse = wh_view_env["warehouse"]
+    client: Client = wh_view_env["client"]
+    other_warehouse = Warehouse.objects.create(
+        organization=org,
+        name="Secondary Depot",
+        code="WH-SECONDARY",
+    )
+    WarehouseStorageType.objects.create(
+        organization=org,
+        warehouse=source_warehouse,
+        name="Main reserve",
+        code="main_reserve",
+    )
+    other_storage = WarehouseStorageType.objects.create(
+        organization=org,
+        warehouse=other_warehouse,
+        name="Secondary reserve",
+        code="secondary_reserve",
+    )
+    shared_storage = WarehouseStorageType.objects.create(
+        organization=org,
+        name="General reserve",
+        code="general_reserve",
+    )
 
+    response = client.get(reverse("warehouses:transfer_create"))
+    assert response.status_code == 200
+    content = response.content.decode()
+    other_storage_options = re.findall(
+        rf'<option\s+value="{re.escape(other_storage.code)}"\s+'
+        rf'data-warehouse-id="{other_warehouse.pk}"\s+hidden\s+disabled',
+        content,
+    )
+    shared_storage_options = re.findall(
+        rf'<option\s+value="{re.escape(shared_storage.code)}"\s+data-warehouse-id=""(?P<attributes>[^>]*)>',
+        content,
+    )
+
+    assert len(other_storage_options) == 2
+    assert len(shared_storage_options) == 2
+    assert all("hidden" not in match and "disabled" not in match for match in shared_storage_options)
+
+
+@pytest.mark.django_db
+def test_transfer_create_and_detail_views(wh_view_env):
     client: Client = wh_view_env["client"]
     org = wh_view_env["org"]
     src_wh = wh_view_env["warehouse"]
@@ -344,6 +396,20 @@ def test_transfer_create_and_detail_views(wh_view_env):
         unit=unit,
         type=ProductType.STOCK,
     )
+    second_product = Product.objects.create(
+        organization=org,
+        name="Blender",
+        sku="BL-001",
+        category=cat,
+        unit=unit,
+        type=ProductType.STOCK,
+    )
+    variant = ProductVariant.objects.create(
+        organization=org,
+        product=second_product,
+        name="Stainless finish",
+        sku="BL-001-SS",
+    )
 
     inv_services.receive_stock(
         organization=org,
@@ -352,16 +418,72 @@ def test_transfer_create_and_detail_views(wh_view_env):
         quantity=Decimal("20.0000"),
         unit_cost=Decimal("100.0000"),
     )
+    inv_services.receive_stock(
+        organization=org,
+        warehouse=src_wh,
+        product=second_product,
+        quantity=Decimal("8.0000"),
+        unit_cost=Decimal("50.0000"),
+    )
+    inv_services.receive_stock(
+        organization=org,
+        warehouse=src_wh,
+        product=second_product,
+        variant=variant,
+        quantity=Decimal("4.0000"),
+        unit_cost=Decimal("50.0000"),
+    )
+    inv_services.receive_stock(
+        organization=org,
+        warehouse=dst_wh,
+        product=prod,
+        quantity=Decimal("2.0000"),
+        unit_cost=Decimal("100.0000"),
+    )
 
     create_url = reverse("warehouses:transfer_create")
     res_get = client.get(create_url)
     assert res_get.status_code == 200
+    content = res_get.content.decode()
+    assert f'data-transfer-product="{second_product.pk}:0"' in content
+    assert f'data-transfer-product="{second_product.pk}:{variant.pk}"' in content
+    assert f'data-transfer-product="{prod.pk}:0"' in content
+    assert re.search(r'data-stock-count="source-available">20</td>', content)
+    assert "20.0000" in content
+    assert "8.0000" in content
+
+    stock_response = client.get(
+        create_url,
+        {
+            "stock_data": "1",
+            "source_warehouse_id": src_wh.pk,
+            "destination_warehouse_id": dst_wh.pk,
+        },
+    )
+    assert stock_response.status_code == 200
+    assert stock_response.json()["source"][f"{prod.pk}:0"]["available"] == "20.0000"
+    assert stock_response.json()["source"][f"{prod.pk}:0"]["available_display"] == "20"
+    assert stock_response.json()["source"][f"{second_product.pk}:0"]["available"] == "8.0000"
+    assert stock_response.json()["source"][f"{second_product.pk}:{variant.pk}"]["available"] == "4.0000"
+    assert stock_response.json()["destination"][f"{prod.pk}:0"]["on_hand"] == "2.0000"
+    assert stock_response.json()["destination"][f"{prod.pk}:0"]["available"] == "2.0000"
 
     post_payload = {
         "source_warehouse_id": src_wh.id,
         "destination_warehouse_id": dst_wh.id,
-        "product_id": prod.id,
-        "quantity": "5.0000",
+        "lines-TOTAL_FORMS": "3",
+        "lines-INITIAL_FORMS": "3",
+        "lines-MIN_NUM_FORMS": "0",
+        "lines-MAX_NUM_FORMS": "3",
+        "lines-0-product_id": second_product.id,
+        "lines-0-variant_id": "",
+        "lines-0-quantity": "1.0000",
+        "lines-1-product_id": second_product.id,
+        "lines-1-variant_id": variant.id,
+        "lines-1-quantity": "2.0000",
+        "lines-2-product_id": prod.id,
+        "lines-2-variant_id": "",
+        "lines-2-quantity": "25.0000",
         "notes": "Transfer to secondary facility",
     }
     res_post = client.post(create_url, data=post_payload)
@@ -369,12 +491,95 @@ def test_transfer_create_and_detail_views(wh_view_env):
 
     trf = StockTransfer.all_tenants.filter(organization=org, source_warehouse=src_wh, destination_warehouse=dst_wh).first()
     assert trf is not None
-    assert trf.status == "completed"
+    assert trf.status == "pending_approval"
+    assert trf.lines.count() == 3
+    assert trf.lines.get(product=prod).quantity == Decimal("25.0000")
+    assert trf.lines.get(product=second_product, variant=variant).quantity == Decimal("2.0000")
 
     detail_url = reverse("warehouses:transfer_detail", kwargs={"pk": trf.pk})
     res_detail = client.get(detail_url)
     assert res_detail.status_code == 200
     assert trf.transfer_number in res_detail.content.decode()
+
+    other_org = Organization.objects.create(name="Other Org", slug="other-org")
+    other_warehouse = Warehouse.objects.create(
+        organization=other_org,
+        name="Other Depot",
+        code="WH-OTHER",
+    )
+    foreign_response = client.get(
+        create_url,
+        {
+            "stock_data": "1",
+            "source_warehouse_id": other_warehouse.pk,
+            "destination_warehouse_id": dst_wh.pk,
+        },
+    )
+    assert foreign_response.status_code == 404
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("precision", "quantity", "expected_status", "expected_error"),
+    [
+        (0, "1.5", 200, "Enter a whole number."),
+        (2, "1.25", 302, ""),
+        (2, "1.234", 200, "Use up to 2 decimal places."),
+        (0, "0", 200, "Enter a quantity greater than zero."),
+    ],
+)
+def test_transfer_quantity_validates_unit_precision(
+    wh_view_env,
+    precision,
+    quantity,
+    expected_status,
+    expected_error,
+):
+    client: Client = wh_view_env["client"]
+    org = wh_view_env["org"]
+    source_warehouse = wh_view_env["warehouse"]
+    destination_warehouse = Warehouse.objects.create(
+        organization=org,
+        name="Secondary Storage",
+        code="WH-SEC",
+    )
+    category = Category.objects.create(organization=org, name="Stock")
+    unit = Unit.objects.create(
+        organization=org,
+        name="Transfer unit",
+        code="TU",
+        precision=precision,
+    )
+    product = Product.objects.create(
+        organization=org,
+        name="Transfer product",
+        sku="TRANSFER-01",
+        category=category,
+        unit=unit,
+        type=ProductType.STOCK,
+    )
+    response = client.post(
+        reverse("warehouses:transfer_create"),
+        {
+            "source_warehouse_id": source_warehouse.pk,
+            "destination_warehouse_id": destination_warehouse.pk,
+            "lines-TOTAL_FORMS": "1",
+            "lines-INITIAL_FORMS": "1",
+            "lines-MIN_NUM_FORMS": "0",
+            "lines-MAX_NUM_FORMS": "1",
+            "lines-0-product_id": product.pk,
+            "lines-0-variant_id": "",
+            "lines-0-quantity": quantity,
+        },
+    )
+
+    assert response.status_code == expected_status
+    if expected_error:
+        assert expected_error in response.content.decode()
+        assert not StockTransfer.all_tenants.filter(organization=org).exists()
+    else:
+        transfer = StockTransfer.all_tenants.get(organization=org)
+        assert transfer.lines.get(product=product).quantity == Decimal(quantity)
 
 
 @pytest.mark.django_db

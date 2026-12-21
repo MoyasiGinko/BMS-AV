@@ -47,6 +47,10 @@
           <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 font-sans">
             {% trans "In Transit" %}
           </span>
+        {% elif transfer.status == 'rejected' %}
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-700 dark:text-rose-400 font-sans">
+            {% trans "Rejected" %}
+          </span>
         {% elif transfer.status == 'cancelled' %}
           <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-700 dark:text-rose-400 font-sans">
             {% trans "Cancelled" %}
@@ -531,7 +535,7 @@
                 <td class="py-2.5 px-4 text-right font-bold {% if m.quantity > 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">
                   {% if m.quantity > 0 %}+{% endif %}{{ m.quantity|floatformat:0 }}
                 </td>
-                <td class="py-2.5 px-4 text-muted font-sans">{{ m.created_by.email|default:"System" }}</td>
+                <td class="py-2.5 px-4 text-muted font-sans">{{ m.created_by.email|default:_("System") }}</td>
               </tr>
             {% endfor %}
           </tbody>

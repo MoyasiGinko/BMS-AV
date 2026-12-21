@@ -151,8 +151,13 @@ class TestInventoryViews:
         post_data = {
             "source_warehouse_id": wh1.pk,
             "destination_warehouse_id": wh2.pk,
-            "product_id": prod.pk,
-            "quantity": "5.0000",
+            "lines-TOTAL_FORMS": "1",
+            "lines-INITIAL_FORMS": "1",
+            "lines-MIN_NUM_FORMS": "0",
+            "lines-MAX_NUM_FORMS": "1",
+            "lines-0-product_id": prod.pk,
+            "lines-0-variant_id": "",
+            "lines-0-quantity": "5.0000",
             "notes": "Relocation to annex",
         }
         resp_post = client.post(reverse("inventory:transfer_create"), post_data, **headers)

@@ -1,7 +1,7 @@
 {% extends "layouts/app.html" %}
 {% load i18n %}
 
-{% block title %}{% trans "New Transfer" %} | {{ organization.name }}{% endblock %}
+{% block title %}{% trans "Create transfer" %} | {{ organization.name }}{% endblock %}
 
 {% block container_class %}max-w-none! w-full pb-6 sm:pb-8{% endblock %}
 
@@ -14,10 +14,7 @@
   <!-- Page Header -->
   <div class="flex items-center justify-between border-b border-[var(--border)] pb-4">
     <div>
-      <h1 class="text-xl font-bold text-[var(--text)]">{% trans "Create Transfer" %}</h1>
-      <p class="text-xs text-[var(--text-muted)] mt-1">
-        {% trans "Transfer stock items between warehouse facilities." %}
-      </p>
+      <h1 class="text-xl font-bold text-[var(--text)]">{% trans "Create transfer" %}</h1>
     </div>
     <a
       href="{% url 'warehouses:transfer_list' %}"
@@ -37,6 +34,11 @@
           {{ form.non_field_errors }}
         </div>
       {% endif %}
+      {% if line_formset.non_form_errors %}
+        <div class="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 text-rose-700 text-xs">
+          {{ line_formset.non_form_errors }}
+        </div>
+      {% endif %}
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Source Warehouse & Storage Zone -->
@@ -46,10 +48,11 @@
             {% trans "Source Storage (Deduct From)" %}
           </div>
           <div>
-            <label class="block text-xs font-semibold text-[var(--text)] mb-1.5">
+            <label for="source_warehouse_id" class="block text-xs font-semibold text-[var(--text)] mb-1.5">
               {% trans "Warehouse Facility" %} *
             </label>
             <select
+              id="source_warehouse_id"
               name="source_warehouse_id"
               required
               class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3.5 py-2.5 focus:border-[var(--brand-500)]"
@@ -62,23 +65,30 @@
             </select>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-[var(--text)] mb-1.5">
+            <label for="source_storage_type" class="block text-xs font-semibold text-[var(--text)] mb-1.5">
               {% trans "Storage Purpose / Zone" %} *
             </label>
             <select
+              id="source_storage_type"
               name="source_storage_type"
+              data-warehouse-filter="source_warehouse_id"
               required
               class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3.5 py-2.5 focus:border-[var(--brand-500)] font-medium"
             >
               <option value="sellable" {% if form.source_storage_type.value == 'sellable' %}selected{% endif %}>
-                🛍️ {% trans "Sellable Products (Default Sales Stock)" %}
+                {% trans "Sellable Products (Default Sales Stock)" %}
               </option>
               <option value="internal_use" {% if form.source_storage_type.value == 'internal_use' %}selected{% endif %}>
-                📦 {% trans "Goods & Ingredients (Not for Sale)" %}
+                {% trans "Goods & Ingredients (Not for Sale)" %}
               </option>
               {% for st in storage_types %}
-                <option value="{{ st.code }}" {% if form.source_storage_type.value == st.code %}selected{% endif %}>
-                  {% if st.can_sell %}🛍️{% else %}📦{% endif %} {{ st.warehouse.name|default:"General" }}: {{ st.name }} ({% if st.can_sell %}{% trans "Can Sell" %}{% else %}{% trans "Internal" %}{% endif %})
+                <option
+                  value="{{ st.code }}"
+                  data-warehouse-id="{{ st.warehouse_id|default:'' }}"
+                  {% if st.warehouse_id and st.warehouse_id|stringformat:"s" != form.source_warehouse_id.value|stringformat:"s" %}hidden disabled{% endif %}
+                  {% if form.source_storage_type.value == st.code %}selected{% endif %}
+                >
+                  {{ st.warehouse.name }}{% if not st.warehouse.name %}{% trans "General" %}{% endif %}: {{ st.name }} ({% if st.can_sell %}{% trans "Sellable" %}{% else %}{% trans "Internal" %}{% endif %})
                 </option>
               {% endfor %}
             </select>
@@ -93,10 +103,11 @@
             {% trans "Destination Storage (Receive Into)" %}
           </div>
           <div>
-            <label class="block text-xs font-semibold text-[var(--text)] mb-1.5">
+            <label for="destination_warehouse_id" class="block text-xs font-semibold text-[var(--text)] mb-1.5">
               {% trans "Warehouse Facility" %} *
             </label>
             <select
+              id="destination_warehouse_id"
               name="destination_warehouse_id"
               required
               class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3.5 py-2.5 focus:border-[var(--brand-500)]"
@@ -109,23 +120,30 @@
             </select>
           </div>
           <div>
-            <label class="block text-xs font-semibold text-[var(--text)] mb-1.5">
+            <label for="destination_storage_type" class="block text-xs font-semibold text-[var(--text)] mb-1.5">
               {% trans "Storage Purpose / Zone" %} *
             </label>
             <select
+              id="destination_storage_type"
               name="destination_storage_type"
+              data-warehouse-filter="destination_warehouse_id"
               required
               class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3.5 py-2.5 focus:border-[var(--brand-500)] font-medium"
             >
               <option value="sellable" {% if form.destination_storage_type.value == 'sellable' %}selected{% endif %}>
-                🛍️ {% trans "Sellable Products (Default Sales Stock)" %}
+                {% trans "Sellable Products (Default Sales Stock)" %}
               </option>
               <option value="internal_use" {% if form.destination_storage_type.value == 'internal_use' %}selected{% endif %}>
-                📦 {% trans "Goods & Ingredients (Not for Sale)" %}
+                {% trans "Goods & Ingredients (Not for Sale)" %}
               </option>
               {% for st in storage_types %}
-                <option value="{{ st.code }}" {% if form.destination_storage_type.value == st.code %}selected{% endif %}>
-                  {% if st.can_sell %}🛍️{% else %}📦{% endif %} {{ st.warehouse.name|default:"General" }}: {{ st.name }} ({% if st.can_sell %}{% trans "Can Sell" %}{% else %}{% trans "Internal" %}{% endif %})
+                <option
+                  value="{{ st.code }}"
+                  data-warehouse-id="{{ st.warehouse_id|default:'' }}"
+                  {% if st.warehouse_id and st.warehouse_id|stringformat:"s" != form.destination_warehouse_id.value|stringformat:"s" %}hidden disabled{% endif %}
+                  {% if form.destination_storage_type.value == st.code %}selected{% endif %}
+                >
+                  {{ st.warehouse.name }}{% if not st.warehouse.name %}{% trans "General" %}{% endif %}: {{ st.name }} ({% if st.can_sell %}{% trans "Sellable" %}{% else %}{% trans "Internal" %}{% endif %})
                 </option>
               {% endfor %}
             </select>
@@ -141,90 +159,123 @@
         </label>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label class="flex items-start gap-3 p-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--brand-500)] cursor-pointer">
-            <input type="radio" name="mode" value="request" checked class="mt-0.5 text-[var(--brand-600)]">
+            <input type="radio" name="mode" value="request" {% if form.mode.value != 'direct' %}checked{% endif %} class="mt-0.5 text-[var(--brand-600)]">
             <div>
-              <div class="text-xs font-bold text-[var(--text)]">{% trans "Multi-Step Pipeline (Recommended)" %}</div>
+              <div class="text-xs font-bold text-[var(--text)]">{% trans "Request and approve" %}</div>
               <div class="text-2xs text-[var(--text-muted)] mt-0.5">
-                {% trans "Request -> Approve -> Sender Dispatch Sign-off -> Receiver Intake Verification. Both ends validate with full ledger trail." %}
+                {% trans "Source stock is checked at dispatch. Requests may be partly approved." %}
               </div>
             </div>
           </label>
           <label class="flex items-start gap-3 p-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--brand-500)] cursor-pointer">
-            <input type="radio" name="mode" value="direct" class="mt-0.5 text-[var(--brand-600)]">
+            <input type="radio" name="mode" value="direct" {% if form.mode.value == 'direct' %}checked{% endif %} class="mt-0.5 text-[var(--brand-600)]">
             <div>
-              <div class="text-xs font-bold text-[var(--text)]">{% trans "Direct Transfer (Immediate Completion)" %}</div>
+              <div class="text-xs font-bold text-[var(--text)]">{% trans "Direct transfer" %}</div>
               <div class="text-2xs text-[var(--text-muted)] mt-0.5">
-                {% trans "Instantly deducts from source and receives into destination storage with atomic movement ledger posting." %}
+                {% trans "Move stock immediately." %}
               </div>
             </div>
           </label>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2 border-t border-[var(--border)]">
-        <!-- Product -->
-        <div class="md:col-span-2">
-          <label class="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">
-            {% trans "Product" %} *
-          </label>
-          <select
-            name="product_id"
-            required
-            class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3.5 py-2.5 focus:border-[var(--brand-500)]"
-          >
-            {% for val, label in form.fields.product_id.widget.choices %}
-              <option value="{{ val }}" {% if form.product_id.value|stringformat:"s" == val|stringformat:"s" %}selected{% endif %}>
-                {{ label }}
-              </option>
-            {% endfor %}
-          </select>
-          {% if form.product_id.errors %}
-            <p class="text-xs text-rose-500 mt-1">{{ form.product_id.errors.0 }}</p>
-          {% endif %}
-        </div>
-
-        <!-- Quantity -->
+      {{ line_formset.management_form }}
+      <section class="space-y-3 pt-2 border-t border-[var(--border)]" aria-labelledby="transfer-products-title">
         <div>
-          <label class="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">
-            {% trans "Quantity" %} *
-          </label>
-          <input
-            type="number"
-            step="any"
-            min="0.0001"
-            name="quantity"
-            value="{{ form.quantity.value|default:'' }}"
-            required
-            class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3.5 py-2.5 focus:border-[var(--brand-500)]"
-            placeholder="1.0000"
-          />
-          {% if form.quantity.errors %}
-            <p class="text-xs text-rose-500 mt-1">{{ form.quantity.errors.0 }}</p>
-          {% endif %}
+          <h2 id="transfer-products-title" class="text-sm font-bold text-[var(--text)]">{% trans "Products" %}</h2>
+          <p class="text-xs text-[var(--text-muted)] mt-1">
+            {% trans "Enter a quantity for each product to transfer." %}
+          </p>
         </div>
-      </div>
-
-      <!-- Variant -->
-      {% if form.fields.variant_id.widget.choices|length > 1 %}
-        <div>
-          <label class="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">
-            {% trans "Product Variant (Optional)" %}
-          </label>
-          <select
-            name="variant_id"
-            class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3.5 py-2.5 focus:border-[var(--brand-500)]"
-          >
-            {% for val, label in form.fields.variant_id.widget.choices %}
-              <option value="{{ val }}" {% if form.variant_id.value|stringformat:"s" == val|stringformat:"s" %}selected{% endif %}>
-                {{ label }}
-              </option>
-            {% endfor %}
-          </select>
-          {% if form.variant_id.errors %}
-            <p class="text-xs text-rose-500 mt-1">{{ form.variant_id.errors.0 }}</p>
-          {% endif %}
+        <div id="stock-refresh-error" class="hidden rounded-xl bg-rose-50 dark:bg-rose-950/60 p-3 text-xs text-rose-700" role="alert">
+          {% trans "Stock counts could not be refreshed. Reload the page and try again." %}
         </div>
-      {% endif %}
+        <p id="stock-update-status" class="sr-only" aria-live="polite"></p>
+        <div class="overflow-x-auto rounded-xl border border-[var(--border)]">
+          <table class="w-full min-w-[760px] text-start text-xs">
+            <caption class="sr-only">{% trans "Products and warehouse stock counts" %}</caption>
+            <thead class="bg-[var(--surface-2)] text-[var(--text-muted)]">
+              <tr>
+                <th scope="col" class="px-4 py-3 font-semibold">{% trans "Product" %}</th>
+                <th scope="col" class="px-4 py-3 font-semibold">{% trans "Source on hand" %}</th>
+                <th scope="col" class="px-4 py-3 font-semibold">{% trans "Source available" %}</th>
+                <th scope="col" class="px-4 py-3 font-semibold">{% trans "Destination on hand" %}</th>
+                <th scope="col" class="px-4 py-3 font-semibold">{% trans "Destination available" %}</th>
+                <th scope="col" class="px-4 py-3 font-semibold">{% trans "Quantity" %}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--border)]">
+              {% for row in line_rows %}
+                <tr data-transfer-product="{{ row.key }}" class="bg-[var(--surface-1)]">
+                  <td class="px-4 py-3">
+                    {{ row.form.product_id }}{{ row.form.variant_id }}
+                    <div class="font-semibold text-[var(--text)]">{{ row.product.name }}</div>
+                    <div class="mt-0.5 text-[var(--text-muted)]">{{ row.product.unit.name }}</div>
+                    {% if row.variant %}
+                      <div class="mt-0.5 text-[var(--text-muted)]">{{ row.variant.name }}</div>
+                    {% endif %}
+                    {% if row.form.product_id.errors or row.form.variant_id.errors or row.form.non_field_errors %}
+                      <div class="mt-1 text-rose-600">
+                        {{ row.form.product_id.errors }}
+                        {{ row.form.variant_id.errors }}
+                        {{ row.form.non_field_errors }}
+                      </div>
+                    {% endif %}
+                  </td>
+                  <td class="px-4 py-3 tabular-nums text-[var(--text)]" data-stock-count="source-on-hand">{{ row.source_stock.on_hand_display }}</td>
+                  <td class="px-4 py-3 tabular-nums text-[var(--text)]" data-stock-count="source-available">{{ row.source_stock.available_display }}</td>
+                  <td class="px-4 py-3 tabular-nums text-[var(--text)]" data-stock-count="destination-on-hand">{{ row.destination_stock.on_hand_display }}</td>
+                  <td class="px-4 py-3 tabular-nums text-[var(--text)]" data-stock-count="destination-available">{{ row.destination_stock.available_display }}</td>
+                  <td class="px-4 py-3">
+                    <label class="sr-only" for="{{ row.form.quantity.id_for_label }}">
+                      {% blocktrans with product=row.product.name %}Quantity for {{ product }}{% endblocktrans %}
+                    </label>
+                    <input
+                      type="text"
+                      inputmode="{% if row.quantity_precision == 0 %}numeric{% else %}decimal{% endif %}"
+                      autocomplete="off"
+                      spellcheck="false"
+                      name="{{ row.form.quantity.html_name }}"
+                      id="{{ row.form.quantity.id_for_label }}"
+                      value="{{ row.form.quantity.value|default_if_none:'' }}"
+                      data-transfer-quantity
+                      data-source-available="{{ row.source_stock.available }}"
+                      data-quantity-precision="{{ row.quantity_precision }}"
+                      data-invalid-message="{% trans 'Enter a valid quantity.' %}"
+                      data-positive-message="{% trans 'Enter a quantity greater than zero.' %}"
+                      data-precision-message="{{ row.precision_error }}"
+                      data-availability-message="{% trans 'Quantity exceeds available source stock.' %}"
+                      aria-describedby="quantity-client-error-{{ forloop.counter }}{% if row.form.quantity.errors %} quantity-server-error-{{ forloop.counter }}{% endif %}"
+                      aria-invalid="{% if row.form.quantity.errors %}true{% else %}false{% endif %}"
+                      class="w-32 h-11 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-center text-base font-semibold tabular-nums text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+                    />
+                    {% if row.form.quantity.errors %}
+                      <div id="quantity-server-error-{{ forloop.counter }}" class="mt-1 text-xs text-rose-600" role="alert">
+                        {{ row.form.quantity.errors }}
+                      </div>
+                    {% endif %}
+                    <p
+                      id="quantity-client-error-{{ forloop.counter }}"
+                      data-quantity-error
+                      class="mt-1 hidden text-xs text-rose-600"
+                      aria-live="polite"
+                    ></p>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="px-4 py-6 text-center text-[var(--text-muted)]">
+                    <span>{% trans "No active stock products are available." %}</span>
+                    <a href="{% url 'catalog:product_create' %}" class="ms-2 font-semibold text-[var(--brand-600)] hover:underline">
+                      {% trans "Create product" %}
+                    </a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <!-- Notes -->
       <div>
@@ -235,7 +286,6 @@
           name="notes"
           rows="3"
           class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3.5 py-2.5 focus:border-[var(--brand-500)]"
-          placeholder="{% trans 'Optional notes or instructions for handlers...' %}"
         >{{ form.notes.value|default:'' }}</textarea>
         {% if form.notes.errors %}
           <p class="text-xs text-rose-500 mt-1">{{ form.notes.errors.0 }}</p>
@@ -254,11 +304,164 @@
           type="submit"
           class="px-5 py-2.5 text-xs font-semibold rounded-xl bg-[var(--brand-600)] text-white hover:bg-[var(--brand-700)] transition-colors shadow-xs"
         >
-          {% trans "Submit Transfer" %}
+          {% trans "Create transfer" %}
         </button>
       </div>
     </form>
   </div>
 </div>
+<script>
+  (() => {
+    document.querySelectorAll("[data-warehouse-filter]").forEach((storageSelect) => {
+      const warehouseSelect = document.getElementById(storageSelect.dataset.warehouseFilter);
+      if (!warehouseSelect) return;
+
+      const filterOptions = () => {
+        let selectionAvailable = false;
+        Array.from(storageSelect.options).forEach((option) => {
+          const optionWarehouse = option.dataset.warehouseId;
+          const isAvailable = !optionWarehouse || optionWarehouse === warehouseSelect.value;
+          option.hidden = !isAvailable;
+          option.disabled = !isAvailable;
+          if (option.selected && isAvailable) selectionAvailable = true;
+        });
+        if (!selectionAvailable) storageSelect.value = "sellable";
+      };
+
+      warehouseSelect.addEventListener("change", filterOptions);
+      filterOptions();
+    });
+
+    const sourceWarehouse = document.getElementById("source_warehouse_id");
+    const destinationWarehouse = document.getElementById("destination_warehouse_id");
+    const stockError = document.getElementById("stock-refresh-error");
+    const stockUpdateStatus = document.getElementById("stock-update-status");
+    const quantityInputs = Array.from(document.querySelectorAll("[data-transfer-quantity]"));
+    const modeInputs = Array.from(document.querySelectorAll('input[name="mode"]'));
+    const isDirectTransfer = () => modeInputs.find((input) => input.checked)?.value === "direct";
+    const numberFormatter = new Intl.NumberFormat(undefined, { useGrouping: false });
+    const localizedDigits = Array.from({ length: 10 }, (_, digit) => numberFormatter.format(digit));
+    const decimalSeparator =
+      new Intl.NumberFormat().formatToParts(1.1).find((part) => part.type === "decimal")?.value || ".";
+    const normalizeQuantity = (value) => {
+      const asciiDigits = Array.from(value, (character) => {
+        const digit = localizedDigits.indexOf(character);
+        return digit < 0 ? character : String(digit);
+      }).join("");
+      return decimalSeparator === "." ? asciiDigits : asciiDigits.replace(decimalSeparator, ".");
+    };
+
+    const formatStockCount = (value) => {
+      const [whole, fraction = ""] = String(value).split(".");
+      const trimmedFraction = fraction.replace(/0+$/, "");
+      if (/^-?0$/.test(whole) && !trimmedFraction) return "0";
+      return trimmedFraction ? `${whole}.${trimmedFraction}` : whole;
+    };
+
+    const compareQuantities = (left, right) => {
+      const [leftWhole, leftFraction = ""] = left.split(".");
+      const [rightWhole, rightFraction = ""] = right.split(".");
+      const normalizedLeft = leftWhole.replace(/^0+(?=\d)/, "");
+      const normalizedRight = rightWhole.replace(/^0+(?=\d)/, "");
+      if (normalizedLeft.length !== normalizedRight.length) {
+        return normalizedLeft.length > normalizedRight.length ? 1 : -1;
+      }
+      if (normalizedLeft !== normalizedRight) return normalizedLeft > normalizedRight ? 1 : -1;
+      const fractionLength = Math.max(leftFraction.length, rightFraction.length);
+      const paddedLeft = leftFraction.padEnd(fractionLength, "0");
+      const paddedRight = rightFraction.padEnd(fractionLength, "0");
+      if (paddedLeft === paddedRight) return 0;
+      return paddedLeft > paddedRight ? 1 : -1;
+    };
+
+    const getQuantityError = (input) => {
+      const value = input.value.trim();
+      if (!value) return "";
+      const precision = Number(input.dataset.quantityPrecision);
+      const normalized = value.startsWith(".") ? `0${value}` : value;
+      if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) {
+        return input.dataset.invalidMessage;
+      }
+      const decimalPlaces = (normalized.split(".")[1] || "").length;
+      if (decimalPlaces > precision) return input.dataset.precisionMessage;
+      if (!/[1-9]/.test(normalized)) return input.dataset.positiveMessage;
+      if (
+        isDirectTransfer() &&
+        compareQuantities(normalized, input.dataset.sourceAvailable || "0") > 0
+      ) {
+        return input.dataset.availabilityMessage;
+      }
+      return "";
+    };
+
+    const validateQuantities = () => {
+      quantityInputs.forEach((input) => {
+        const error = getQuantityError(input);
+        input.setCustomValidity(error);
+        input.setAttribute("aria-invalid", error ? "true" : "false");
+        const errorElement = input.parentElement.querySelector("[data-quantity-error]");
+        errorElement.textContent = error;
+        errorElement.classList.toggle("hidden", !error);
+      });
+    };
+
+    const refreshStockCounts = async () => {
+      const params = new URLSearchParams({
+        stock_data: "1",
+        source_warehouse_id: sourceWarehouse.value,
+        destination_warehouse_id: destinationWarehouse.value,
+      });
+      stockError.classList.add("hidden");
+      try {
+        const response = await fetch(`${window.location.pathname}?${params.toString()}`, {
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+        });
+        if (!response.ok) throw new Error("Stock counts request failed.");
+        const stock = await response.json();
+        document.querySelectorAll("[data-transfer-product]").forEach((row) => {
+          const key = row.dataset.transferProduct;
+          const source = stock.source[key] || { on_hand: "0.0000", available: "0.0000" };
+          const destination = stock.destination[key] || { on_hand: "0.0000", available: "0.0000" };
+          row.querySelector('[data-stock-count="source-on-hand"]').textContent = formatStockCount(source.on_hand);
+          row.querySelector('[data-stock-count="source-available"]').textContent = formatStockCount(source.available);
+          row.querySelector('[data-stock-count="destination-on-hand"]').textContent = formatStockCount(destination.on_hand);
+          row.querySelector('[data-stock-count="destination-available"]').textContent = formatStockCount(destination.available);
+          const quantityInput = row.querySelector("[data-transfer-quantity]");
+          quantityInput.dataset.sourceAvailable = source.available;
+        });
+        validateQuantities();
+        stockUpdateStatus.textContent = "{% trans 'Stock counts updated.' %}";
+      } catch (error) {
+        stockError.classList.remove("hidden");
+        console.error(error);
+      }
+    };
+
+    sourceWarehouse.addEventListener("change", refreshStockCounts);
+    destinationWarehouse.addEventListener("change", refreshStockCounts);
+    modeInputs.forEach((input) => input.addEventListener("change", validateQuantities));
+    quantityInputs.forEach((input) =>
+      input.addEventListener("beforeinput", (event) => {
+        if (event.isComposing || event.inputType.startsWith("delete") || event.data === null) return;
+        const inserted = normalizeQuantity(event.data);
+        const precision = Number(input.dataset.quantityPrecision);
+        const isNumeric = precision === 0 ? /^\d+$/.test(inserted) : /^\d*\.?\d*$/.test(inserted);
+        if (!isNumeric) event.preventDefault();
+      }),
+    );
+    quantityInputs.forEach((input) =>
+      input.addEventListener("input", () => {
+        const normalized = normalizeQuantity(input.value);
+        const precision = Number(input.dataset.quantityPrecision);
+        input.value =
+          precision === 0
+            ? normalized.replace(/\D/g, "")
+            : normalized.replace(/[^\d.]/g, "").replace(/\.(?=.*\.)/g, "");
+        validateQuantities();
+      }),
+    );
+    validateQuantities();
+  })();
+</script>
 {% endblock %}
 

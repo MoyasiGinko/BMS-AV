@@ -620,7 +620,7 @@ def _move_stock_between_locations(
         raise ValidationError(_("Destination storage cannot be the same as the storage being deleted."))
 
     src_levels = list(
-        StockLevel.all_tenants.select_for_update()
+        StockLevel.all_tenants.select_for_update(of=("self",))
         .filter(
             organization=organization,
             location_id__in=source_location_ids,
@@ -724,6 +724,7 @@ def move_bin_stock(
     organization: Organization,
     source_location: InventoryLocation,
     target_location: InventoryLocation,
+    items: list[dict[str, Any]] | None = None,
     product_id: int | None = None,
     variant_id: int | None = None,
     quantity: Decimal | None = None,
@@ -738,8 +739,25 @@ def move_bin_stock(
     if source_location.pk == target_location.pk:
         raise ValidationError(_("Source and destination bins cannot be the same."))
 
+    if items is not None:
+        if not items:
+            raise ValidationError(_("Select at least one product to move."))
+        total_moved = 0
+        for item in items:
+            total_moved += move_bin_stock(
+                organization=organization,
+                source_location=source_location,
+                target_location=target_location,
+                product_id=int(item["product_id"]),
+                variant_id=item.get("variant_id"),
+                quantity=Decimal(str(item["quantity"])),
+                notes=notes,
+                actor=actor,
+            )
+        return total_moved
+
     qs = (
-        StockLevel.all_tenants.select_for_update()
+        StockLevel.all_tenants.select_for_update(of=("self",))
         .filter(
             organization=organization,
             location=source_location,
@@ -2025,6 +2043,13 @@ def create_stock_intake(
     if not warehouse.is_active:
         raise ValidationError(_("Warehouse is inactive."))
 
+    if location is not None and (
+        location.organization_id != organization.pk
+        or location.warehouse_id != warehouse.pk
+        or not location.is_active
+    ):
+        raise ValidationError(_("Selected bin must be an active bin in this warehouse."))
+
     if not lines:
         raise ValidationError(_("Stock intake requires at least one product or ingredient line."))
 
@@ -2089,6 +2114,7 @@ def create_stock_intake(
             warehouse=warehouse,
             product=product,
             variant=variant,
+            location=location,
             quantity=qty,
             unit_cost=unit_cost,
             movement_type=MovementType.RECEIPT,

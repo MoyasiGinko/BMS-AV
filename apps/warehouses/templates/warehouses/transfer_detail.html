@@ -256,9 +256,9 @@
           <div class="text-[var(--text-muted)] font-semibold">{% trans "Storage Purpose / Zone" %}:</div>
           <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold mt-1 {% if transfer.source_location.storage_type == 'internal_use' %}bg-amber-500/10 text-amber-700 border border-amber-500/20{% else %}bg-emerald-500/10 text-emerald-700 border border-emerald-500/20{% endif %}">
             {% if transfer.source_location.storage_type == 'internal_use' %}
-              📦 {% trans "Goods & Ingredients (Not for Sale)" %}
+              {% trans "Goods & Ingredients (Not for Sale)" %}
             {% else %}
-              🛍️ {% trans "Sellable Products (Outlets)" %}
+              {% trans "Sellable Products (Outlets)" %}
             {% endif %}
           </div>
         </div>
@@ -320,9 +320,9 @@
           <div class="text-[var(--text-muted)] font-semibold">{% trans "Storage Purpose / Zone" %}:</div>
           <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold mt-1 {% if transfer.destination_location.storage_type == 'internal_use' %}bg-amber-500/10 text-amber-700 border border-amber-500/20{% else %}bg-emerald-500/10 text-emerald-700 border border-emerald-500/20{% endif %}">
             {% if transfer.destination_location.storage_type == 'internal_use' %}
-              📦 {% trans "Goods & Ingredients (Not for Sale)" %}
+              {% trans "Goods & Ingredients (Not for Sale)" %}
             {% else %}
-              🛍️ {% trans "Sellable Products (Outlets)" %}
+              {% trans "Sellable Products (Outlets)" %}
             {% endif %}
           </div>
         </div>
@@ -420,7 +420,7 @@
             </tr>
           {% empty %}
             <tr>
-              <td colspan="7" class="py-6 text-center text-xs text-[var(--text-muted)]">
+              <td colspan="8" class="py-6 text-center text-xs text-[var(--text-muted)]">
                 {% trans "No line items found for this transfer." %}
               </td>
             </tr>
@@ -501,7 +501,7 @@
                   {{ m.total_cost|floatformat:4 }}
                 </td>
                 <td class="py-3 px-4 text-2xs text-[var(--text-muted)]">
-                  {% if m.created_by %}{{ m.created_by.get_full_name|default:m.created_by.email }}{% else %}System{% endif %}
+                  {% if m.created_by %}{{ m.created_by.get_full_name|default:m.created_by.email }}{% else %}{% trans "System" %}{% endif %}
                 </td>
               </tr>
             {% endfor %}

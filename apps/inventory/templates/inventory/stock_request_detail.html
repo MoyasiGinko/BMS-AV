@@ -103,7 +103,14 @@
               </svg>
               <span>{% trans "Completed" %}</span>
             </span>
-          {% elif stock_request.status == 'cancelled' or stock_request.status == 'CANCELLED' or stock_request.status == 'rejected' or stock_request.status == 'REJECTED' %}
+          {% elif stock_request.status == 'rejected' or stock_request.status == 'REJECTED' %}
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+              <span>{% trans "Rejected" %}</span>
+            </span>
+          {% elif stock_request.status == 'cancelled' or stock_request.status == 'CANCELLED' %}
             <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
               <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
@@ -406,7 +413,7 @@
             </span>
           </div>
 
-          {% if has_shortage and not all_out_of_stock and stock_request.status == 'pending_approval' or stock_request.status == 'PENDING_APPROVAL' %}
+          {% if has_shortage and not all_out_of_stock and stock_request.status|lower == 'pending_approval' %}
             <div class="flex items-center gap-2">
               <button
                 type="button"
@@ -828,7 +835,7 @@
                     </div>
                     <div class="text-sm font-mono font-black text-ink mt-0.5">
                       <span id="line_val_{{ line.id }}">{{ line.line_value|floatformat:"2" }}</span>
-                      <span class="text-[10px] text-muted font-semibold uppercase">{{ request.organization.currency|default:"BDT" }}</span>
+                      <span class="text-[10px] text-muted font-semibold uppercase">{{ request.organization.currency }}</span>
                     </div>
                   </td>
 
@@ -936,7 +943,7 @@
             <div class="flex items-center justify-between py-2">
               <span class="text-muted">{% trans "Requested Value" %}</span>
               <span class="font-mono font-semibold text-muted text-xs">
-                {{ total_requested_value|floatformat:"2" }} {{ request.organization.currency|default:"BDT" }}
+                {{ total_requested_value|floatformat:"2" }} {{ request.organization.currency }}
               </span>
             </div>
             {% if stock_request.status == 'pending_approval' or stock_request.status == 'PENDING_APPROVAL' or stock_request.status == 'approved' or stock_request.status == 'APPROVED' %}
@@ -950,7 +957,7 @@
                 <span class="text-muted">{% trans "Approved Valuation" %}</span>
                 <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm">
                   <span id="summary_staged_value">{{ total_approved_value|floatformat:"2" }}</span>
-                  <span class="text-[10px] text-muted font-normal uppercase">{{ request.organization.currency|default:"BDT" }}</span>
+                  <span class="text-[10px] text-muted font-normal uppercase">{{ request.organization.currency }}</span>
                 </span>
               </div>
             {% endif %}
@@ -1159,10 +1166,10 @@
 
                   <!-- Carrier / Driver -->
                   <div>
-                    <label for="carrier_input" class="block text-xs font-semibold text-ink mb-1">{% trans "Carrier / Driver" %}</label>
+                    <label for="dispatch_carrier_input" class="block text-xs font-semibold text-ink mb-1">{% trans "Carrier / Driver" %}</label>
                     <input
                       type="text"
-                      id="carrier_input"
+                      id="dispatch_carrier_input"
                       name="carrier"
                       value="{{ stock_request.carrier }}"
                       placeholder="{% trans 'e.g. Internal Fleet, Delivery Van' %}"
@@ -1172,10 +1179,10 @@
 
                   <!-- Tracking / Consignment Number -->
                   <div>
-                    <label for="tracking_input" class="block text-xs font-semibold text-ink mb-1">{% trans "Tracking / Consignment #" %}</label>
+                    <label for="dispatch_tracking_input" class="block text-xs font-semibold text-ink mb-1">{% trans "Tracking / Consignment #" %}</label>
                     <input
                       type="text"
-                      id="tracking_input"
+                      id="dispatch_tracking_input"
                       name="tracking_number"
                       value="{{ stock_request.tracking_number }}"
                       placeholder="{% trans 'e.g. TRK-00123' %}"
@@ -1446,7 +1453,7 @@
             <div>
               <span class="text-muted block text-[11px]">{% trans "Received By" %}</span>
               <span class="font-semibold text-ink">{{ stock_request.received_by.get_short_name|default:stock_request.received_by.email }}</span>
-              <span class="text-[10px] text-muted block">{{ stock_request.received_at|default:stock_request.completed_at|date:"M d, Y H:i" }}</span>
+              <span class="text-[10px] text-muted block">{% if stock_request.received_at %}{{ stock_request.received_at|date:"M d, Y H:i" }}{% elif stock_request.completed_at %}{{ stock_request.completed_at|date:"M d, Y H:i" }}{% endif %}</span>
             </div>
           {% endif %}
         </div>
@@ -1603,7 +1610,7 @@
 
     if (totalQty <= 0) {
       e.preventDefault();
-      alert("{% trans 'Cannot dispatch a stock request with zero quantity. Requisitions cannot be sent empty. Please cancel the request if no items are being sent.' %}");
+      alert("{% trans 'Quantity is zero. Cancel the request.' %}");
       return false;
     }
 
@@ -1611,7 +1618,7 @@
     const confirmBox = document.getElementById('shortage_confirmation_checkbox');
     if (confirmBox && !confirmBox.checked) {
       e.preventDefault();
-      alert("{% trans 'Please check the shortage confirmation box before dispatching.' %}");
+      alert("{% trans 'Confirm the shortage check first.' %}");
       confirmBox.focus();
       return false;
     }
@@ -1628,7 +1635,7 @@
 
     if (hasOverStock) {
       e.preventDefault();
-      alert("{% trans 'Cannot dispatch: one or more approved counts exceed warehouse available stock. Please reduce counts to match available inventory.' %}");
+      alert("{% trans 'Approved quantity is more than available stock. Reduce it.' %}");
       return false;
     }
 
@@ -1677,7 +1684,7 @@
           type="submit"
           class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition cursor-pointer"
         >
-          {% trans "Confirm Cancel" %}
+          {% trans "Cancel request" %}
         </button>
       </div>
     </form>

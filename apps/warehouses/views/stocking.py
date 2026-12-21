@@ -162,7 +162,15 @@ def _handle_stock_intake_post(request: HttpRequest, org: Any) -> HttpResponse:
 
     location = None
     if location_id and location_id.isdigit():
-        location = InventoryLocation.all_tenants.filter(organization=org, pk=int(location_id)).first()
+        location = InventoryLocation.all_tenants.filter(
+            organization=org,
+            warehouse=warehouse,
+            is_active=True,
+            pk=int(location_id),
+        ).first()
+    if location is None:
+        messages.error(request, _("Please select a destination bin."))
+        return redirect("warehouses:stock_intake_create")
 
     lines_data = _parse_intake_lines(request, org)
     if not lines_data:
@@ -213,7 +221,7 @@ def _build_intake_form_context(request: HttpRequest, org: Any) -> dict[str, Any]
             "id": st.pk,
             "warehouse_id": st.warehouse_id,
             "name": st.name,
-            "code": st.code,
+            "type_label": str(_("Sellable") if st.can_sell else _("Internal")),
         }
         for st in storage_types
     ]

@@ -30,7 +30,7 @@
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
         </svg>
-        <span>{% trans "Stock Request" %}</span>
+        <span>{% trans "Create stock request" %}</span>
       </a>
     </div>
   </div>
@@ -270,7 +270,7 @@
                 <div class="flex items-center justify-end gap-2">
                   <!-- Warehouse Action: Accept & Dispatch -->
                   {% if req.status == 'pending_approval' or req.status == 'approved' or req.status == 'PENDING_APPROVAL' or req.status == 'APPROVED' %}
-                    <form method="post" action="{% url 'inventory:stock_request_dispatch' req.pk %}" class="inline">
+                    <form method="post" action="{% url 'inventory:stock_request_dispatch' req.pk %}" class="inline" onsubmit="return confirm('{% trans "Dispatch this stock request?" %}');">
                       {% csrf_token %}
                       <button
                         type="submit"
@@ -287,7 +287,7 @@
 
                   <!-- Branch Action: Confirm Receipt -->
                   {% if req.status == 'dispatched' or req.status == 'in_transit' or req.status == 'DISPATCHED' or req.status == 'IN_TRANSIT' %}
-                    <form method="post" action="{% url 'inventory:stock_request_confirm' req.pk %}" class="inline">
+                    <form method="post" action="{% url 'inventory:stock_request_confirm' req.pk %}" class="inline" onsubmit="return confirm('{% trans "Confirm receipt of this stock request?" %}');">
                       {% csrf_token %}
                       <button
                         type="submit"

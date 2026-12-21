@@ -332,9 +332,9 @@ def test_warehouse_request_list_view(request_env):
     url = reverse("warehouses:request_list")
     resp = client.get(url)
     assert resp.status_code == 200
-    assert "Stock Requests &amp; Allocations" in resp.content.decode() or "Stock Requests" in resp.content.decode()
-    assert "Send Stock to Outlet" in resp.content.decode()
-    assert "Push Dispatches" in resp.content.decode()
+    assert "Stock requests" in resp.content.decode()
+    assert "Send stock" in resp.content.decode()
+    assert "Push dispatches" in resp.content.decode()
 
 
 def test_warehouse_push_send_view_get_and_post(request_env):

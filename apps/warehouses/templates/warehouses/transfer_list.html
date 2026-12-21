@@ -16,7 +16,7 @@
     <div>
       <h1 class="text-xl font-bold text-[var(--text)]">{% trans "Stock Transfers" %}</h1>
       <p class="text-xs text-[var(--text-muted)] mt-1">
-        {% trans "Inter-warehouse stock shipments, fulfillment dispatches, and incoming transfer receipts." %}
+        {% trans "Move stock between warehouses." %}
       </p>
     </div>
     {% if can_manage %}
@@ -28,7 +28,7 @@
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
           </svg>
-          {% trans "New Transfer" %}
+          {% trans "Create transfer" %}
         </a>
       </div>
     {% endif %}
@@ -38,10 +38,10 @@
   <div class="p-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] shadow-xs">
     <form method="get" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
       <div>
-        <label class="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
+        <label for="source_warehouse" class="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
           {% trans "Source Warehouse" %}
         </label>
-        <select name="source_warehouse" class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3 py-2">
+        <select id="source_warehouse" name="source_warehouse" class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3 py-2">
           <option value="">{% trans "All Source Warehouses" %}</option>
           {% for w in warehouses %}
             <option value="{{ w.pk }}" {% if selected_source == w.pk|stringformat:"s" %}selected{% endif %}>{{ w.name }}</option>
@@ -50,10 +50,10 @@
       </div>
 
       <div>
-        <label class="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
+        <label for="destination_warehouse" class="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
           {% trans "Destination Warehouse" %}
         </label>
-        <select name="destination_warehouse" class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3 py-2">
+        <select id="destination_warehouse" name="destination_warehouse" class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3 py-2">
           <option value="">{% trans "All Destination Warehouses" %}</option>
           {% for w in warehouses %}
             <option value="{{ w.pk }}" {% if selected_destination == w.pk|stringformat:"s" %}selected{% endif %}>{{ w.name }}</option>
@@ -62,14 +62,19 @@
       </div>
 
       <div>
-        <label class="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
+        <label for="status" class="block text-xs font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
           {% trans "Status" %}
         </label>
-        <select name="status" class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3 py-2">
+        <select id="status" name="status" class="w-full text-sm rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] px-3 py-2">
           <option value="">{% trans "All Statuses" %}</option>
           <option value="draft" {% if selected_status == 'draft' %}selected{% endif %}>{% trans "Draft" %}</option>
+          <option value="pending_approval" {% if selected_status == 'pending_approval' %}selected{% endif %}>{% trans "Pending Approval" %}</option>
+          <option value="approved" {% if selected_status == 'approved' %}selected{% endif %}>{% trans "Approved" %}</option>
+          <option value="partially_approved" {% if selected_status == 'partially_approved' %}selected{% endif %}>{% trans "Partially Approved" %}</option>
           <option value="in_transit" {% if selected_status == 'in_transit' %}selected{% endif %}>{% trans "In Transit" %}</option>
+          <option value="partially_received" {% if selected_status == 'partially_received' %}selected{% endif %}>{% trans "Partially Received" %}</option>
           <option value="completed" {% if selected_status == 'completed' %}selected{% endif %}>{% trans "Completed" %}</option>
+          <option value="rejected" {% if selected_status == 'rejected' %}selected{% endif %}>{% trans "Rejected" %}</option>
           <option value="cancelled" {% if selected_status == 'cancelled' %}selected{% endif %}>{% trans "Cancelled" %}</option>
         </select>
       </div>
@@ -94,15 +99,15 @@
   <!-- Transfers Table Card -->
   <div class="rounded-2xl border border-[var(--border)] bg-[var(--surface-1)] shadow-xs overflow-hidden">
     <div class="overflow-x-auto">
-      <table class="w-full text-left border-collapse text-sm">
+      <table class="w-full text-start border-collapse text-sm">
         <thead>
           <tr class="border-b border-[var(--border)] bg-[var(--surface-2)] text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            <th class="py-3 px-4">{% trans "Transfer #" %}</th>
-            <th class="py-3 px-4">{% trans "Source Warehouse" %}</th>
-            <th class="py-3 px-4">{% trans "Destination Warehouse" %}</th>
-            <th class="py-3 px-4">{% trans "Status" %}</th>
-            <th class="py-3 px-4">{% trans "Date" %}</th>
-            <th class="py-3 px-4 text-right">{% trans "Action" %}</th>
+            <th scope="col" class="py-3 px-4">{% trans "Transfer" %}</th>
+            <th scope="col" class="py-3 px-4">{% trans "Source Warehouse" %}</th>
+            <th scope="col" class="py-3 px-4">{% trans "Destination Warehouse" %}</th>
+            <th scope="col" class="py-3 px-4">{% trans "Status" %}</th>
+            <th scope="col" class="py-3 px-4">{% trans "Date" %}</th>
+            <th scope="col" class="py-3 px-4 text-end">{% trans "Action" %}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-[var(--border)]">
@@ -125,12 +130,12 @@
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                     {{ trf.get_status_display }}
                   </span>
-                {% elif trf.status == 'cancelled' %}
+                {% elif trf.status == 'cancelled' or trf.status == 'rejected' %}
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200/80">
                     <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
                     {{ trf.get_status_display }}
                   </span>
-                {% elif trf.status == 'in_transit' %}
+                {% elif trf.status == 'in_transit' or trf.status == 'dispatched' or trf.status == 'partially_received' %}
                   <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-200/80">
                     <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
                     {{ trf.get_status_display }}
@@ -143,9 +148,9 @@
                 {% endif %}
               </td>
               <td class="py-3.5 px-4 text-[var(--text-muted)] text-xs font-mono">
-                {{ trf.completed_at|date:"Y-m-d H:i"|default:trf.created_at|date:"Y-m-d H:i" }}
+                {% if trf.completed_at %}{{ trf.completed_at|date:"Y-m-d H:i" }}{% else %}{{ trf.created_at|date:"Y-m-d H:i" }}{% endif %}
               </td>
-              <td class="py-3.5 px-4 text-right">
+              <td class="py-3.5 px-4 text-end">
                 <a
                   href="{% url 'warehouses:transfer_detail' trf.pk %}"
                   class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:bg-[var(--surface-3)] transition-colors"
@@ -158,16 +163,13 @@
             <tr>
               <td colspan="6" class="py-12 text-center">
                 <div class="max-w-sm mx-auto p-6 rounded-2xl flex flex-col items-center">
-                  <p class="text-base font-bold text-[var(--text)]">{% trans "No transfers yet." %}</p>
-                  <p class="text-xs text-[var(--text-muted)] mt-1 mb-4">
-                    {% trans "Move products between your warehouse facilities." %}
-                  </p>
+                  <p class="text-base font-bold text-[var(--text)] mb-4">{% trans "No transfers yet." %}</p>
                   {% if can_manage %}
                     <a
                       href="{% url 'warehouses:transfer_create' %}"
                       class="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--brand-600)] text-white hover:bg-[var(--brand-700)] transition-colors shadow-xs"
                     >
-                      {% trans "New Transfer" %}
+                      {% trans "Create transfer" %}
                     </a>
                   {% endif %}
                 </div>

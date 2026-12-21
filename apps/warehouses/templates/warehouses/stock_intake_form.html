@@ -181,18 +181,19 @@
         <!-- Storage (Filtered by Selected Warehouse) -->
         <div>
           <label for="storage_type_select" class="block text-xs font-semibold text-ink mb-1.5">
-            {% trans "Storage" %}
+            {% trans "Storage" %} <span class="text-rose-500">*</span>
           </label>
           <select
             id="storage_type_select"
             name="storage_type_id"
             x-model="selectedStorageTypeId"
             @change="selectedLocationId = filteredBins.length ? String(filteredBins[0].id) : ''"
+            required
             class="w-full h-11 text-xs sm:text-sm py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-ink focus:ring-2 focus:ring-indigo-500"
           >
             <option value="">{% trans "-- Select Storage --" %}</option>
             <template x-for="st in filteredStorageTypes" :key="st.id">
-              <option :value="st.id" x-text="st.name + (st.code ? ' (' + st.code + ')' : '')"></option>
+              <option :value="st.id" x-text="st.name + ' (' + st.type_label + ')'"></option>
             </template>
           </select>
           <p class="text-[11px] text-muted mt-1">{% trans "Storage inside the selected warehouse." %}</p>
@@ -201,21 +202,22 @@
         <!-- Bin / Sub-location (Filtered by Selected Storage) -->
         <div>
           <label for="location_select" class="block text-xs font-semibold text-ink mb-1.5">
-            {% trans "Bin (Optional)" %}
+            {% trans "Bin" %} <span class="text-rose-500">*</span>
           </label>
           <select
             id="location_select"
             name="location_id"
             x-model="selectedLocationId"
             :disabled="!selectedStorageTypeId"
+            required
             class="w-full h-11 text-xs sm:text-sm py-2 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-ink focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
           >
-            <option value="" x-text="selectedStorageTypeId ? '{% trans "Storage Root (No specific bin)" %}' : '{% trans "Select storage first..." %}'"></option>
+            <option value="" x-text="selectedStorageTypeId ? '{% trans "-- Select Bin --" %}' : '{% trans "Select storage first..." %}'"></option>
             <template x-for="b in filteredBins" :key="b.id">
               <option :value="b.id" x-text="b.name + (b.code ? ' (' + b.code + ')' : '')"></option>
             </template>
           </select>
-          <p class="text-[11px] text-muted mt-1">{% trans "Bins inside the selected storage." %}</p>
+          <p class="text-[11px] text-muted mt-1">{% trans "Bin where products will be stocked." %}</p>
         </div>
 
         <!-- Intake Type -->
